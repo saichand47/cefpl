@@ -7,6 +7,12 @@ import { supabase } from '../../supabaseClient';
    Matches MarketDashboard's institutional light-terminal styling.
    Decision-support only — directional intelligence, NOT exact price prediction. */
 
+// Upstream publishes daily; beyond this the served batch is frozen, not current.
+const STALE_AFTER_HOURS = 48;
+const fmtWhen = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const agoText = (h) => (h < 48 ? `${Math.round(h)} hours ago`
+  : `${Math.floor(h / 24)} day${Math.floor(h / 24) === 1 ? '' : 's'} ago`);
+
 const fmt = (n, d = 0) => (n == null ? '--' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: d }));
 const pct = (p) => (p == null ? '--' : `${p > 0 ? '+' : ''}${Number(p).toFixed(2)}%`);
 const dirColor = (d) => (d === 'up' ? 'text-positive' : d === 'down' ? 'text-negative' : 'text-text-muted');
@@ -159,6 +165,21 @@ export default function FeedSight() {
       avgConf: markets.reduce((s, x) => s + x.confidence, 0) / (markets.length || 1), week: markets[0]?.refresh_week };
   }, [markets]);
 
+  // Freshness: created_at is the upload timestamp of the served batch. The daily
+  // job publishes every day, so anything older than STALE_AFTER_HOURS means
+  // upstream ingestion has stopped and the figures below are frozen, not current.
+  const freshness = useMemo(() => {
+    if (!rows || !rows.length) return null;
+    let latest = null;
+    for (const r of rows) {
+      const t = r.created_at ? new Date(r.created_at) : null;
+      if (t && !Number.isNaN(t.valueOf()) && (!latest || t > latest)) latest = t;
+    }
+    if (!latest) return null;
+    const hours = (Date.now() - latest.valueOf()) / 36e5;
+    return { latest, hours, stale: hours > STALE_AFTER_HOURS };
+  }, [rows]);
+
   const states = useMemo(() => (markets ? [...new Set(markets.map((m) => m.state))].sort() : []), [markets]);
   const districts = useMemo(() => (markets
     ? [...new Set(markets.filter((m) => !state || m.state === state).map((m) => m.district).filter(Boolean))].sort()
@@ -206,6 +227,20 @@ export default function FeedSight() {
 
   return (
     <div className="mx-auto max-w-[1240px] space-y-4">
+      {freshness?.stale && (
+        <div
+          role="status"
+          className="flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-panel border-l-4 border-l-amber-500 border-y border-r border-amber-300 bg-amber-100/70 px-4 py-2.5 text-[12.5px] text-amber-900"
+        >
+          <span className="font-bold">Updates delayed.</span>
+          <span>
+            These forecasts were last updated on <b className="num">{fmtWhen(freshness.latest)}</b>{' '}
+            ({agoText(freshness.hours)}) and are not currently refreshing.
+          </span>
+          <span className="text-amber-800/90">Figures below are unchanged since that date — read them as of then, not today.</span>
+        </div>
+      )}
+
       <div className="rounded-panel border border-amber-200 bg-amber-50 px-4 py-2 text-[12px] text-amber-800">
         Near-term mandi <b>directional intelligence</b> for procurement/selling support — not exact price prediction.
         Read direction + confidence together; treat naive-fallback / low-confidence rows with caution.
