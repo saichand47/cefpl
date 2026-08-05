@@ -54,6 +54,49 @@ Verified after applying:
 
 **Rollback:** `drop function public.feedsight_freshness();` — nothing else references it.
 
+### Privilege audit — 2026-08-05 (effective privileges, not inferred)
+
+Effective `EXECUTE` proven with `has_function_privilege()` rather than inferred from grants,
+so role inheritance and PUBLIC defaults are accounted for.
+
+Raw ACL: `{postgres=X/postgres, anon=X/postgres, service_role=X/postgres}`
+
+| Role | EXECUTE | Assessment |
+|---|---|---|
+| `PUBLIC` | **false** | correctly revoked (Postgres grants EXECUTE to PUBLIC by default on create) |
+| `authenticated` | **false** | revoked; confirmed it does not inherit the privilege |
+| `anon` | **true** | intended — the only caller (GitHub Actions alert) |
+| `service_role` | **true** | Supabase platform default. **Not corrected** — see note |
+| `postgres` | true | owner |
+
+Function shape verified from `pg_proc`: `security_definer = true`, `proconfig = {search_path=public}`,
+volatility `stable`, returns `TABLE(last_batch_at timestamptz, last_refresh_week date)`, body is
+exactly `select max(created_at), max(refresh_week) from public.feedsight_forecasts`. It is the only
+`SECURITY DEFINER` function in `public` (the other anon-executable `feedsight%` helpers are
+`security_invoker`, so they still enforce RLS against the caller).
+
+**Why `service_role` was left in place:** it is a Supabase platform default, it is server-side only
+(never shipped to a browser), and it **already bypasses RLS entirely** — it can read
+`feedsight_forecasts` directly. Granting it EXECUTE on a function returning strictly less than it can
+already read adds no exposure, so revoking it would be cosmetic churn against a platform default. It
+is neither "unintended" nor "external". To enforce literal anon-only anyway:
+`revoke execute on function public.feedsight_freshness() from service_role;`
+
+**Anonymous smoke test (same run):**
+
+| Request (anon key) | Result |
+|---|---|
+| `POST /rpc/feedsight_freshness` | **200** — `{"last_batch_at":"2026-07-29T11:33:20Z","last_refresh_week":"2026-07-26"}` |
+| `GET /feedsight_latest`, `/feedsight_forecasts`, `/feedsight_outcomes` | **401** `42501` — table grant absent |
+| `GET /feedsight_served_forecasts`, `/feedsight_forecast_batches`, `/profiles`, `/allowed_emails` | **200 with 0 rows** — RLS filters everything; no data returned |
+
+Note the two distinct denial mechanisms: a `401` is a missing table grant, while `200` + `[]` is a
+grant that exists with RLS policies filtering every row. Both deny anon; neither leaks data. A bare
+status code is not sufficient evidence here — response bodies were checked.
+
+No RLS policy was created, altered, or relaxed at any point.
+
+
 ## Tuning
 `MAX_AGE_HOURS` is set in the workflow env (default `48`). The daily job publishes every
 day, so 48h tolerates one missed run before alerting.
