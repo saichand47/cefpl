@@ -6,9 +6,8 @@
 // went down unnoticed. A GitHub scheduled workflow is not enough on its own:
 // GitHub disables scheduled workflows in repos with no commits for 60 days.
 //
-// What it does: one call to public.feedsight_freshness(), the aggregate-only
-// RPC that anon is allowed to EXECUTE (returns two timestamps, no market or
-// user data). Writes nothing. Uses the same public anon key the browser bundle
+// What it does: one call to public.keepalive(), a SECURITY INVOKER function
+// that just returns 1 and reads no table (anon may EXECUTE it). Writes nothing. Uses the same public anon key the browser bundle
 // already ships, so no new secret is introduced.
 //
 // Security: if CRON_SECRET is set in Vercel, only requests carrying
@@ -31,7 +30,7 @@ export default async function handler(req, res) {
 
   const started = Date.now();
   try {
-    const r = await fetch(`${url.replace(/\/$/, '')}/rest/v1/rpc/feedsight_freshness`, {
+    const r = await fetch(`${url.replace(/\/$/, '')}/rest/v1/rpc/keepalive`, {
       method: 'POST',
       headers: {
         apikey: key,
