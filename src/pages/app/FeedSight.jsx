@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../supabaseClient';
+import MandiPrices from './MandiPrices';
 
 /* FeedSight — near-term mandi (soybean & maize) forecast terminal.
    Internal CEFPL portal page. Reads the weekly batch from Supabase
@@ -237,9 +238,11 @@ export default function FeedSight() {
             These forecasts were last updated on <b className="num">{fmtWhen(freshness.latest)}</b>{' '}
             ({agoText(freshness.hours)}) and are not currently refreshing.
           </span>
-          <span className="text-amber-800/90">Figures below are unchanged since that date — read them as of then, not today.</span>
+          <span className="text-amber-800/90">Forecast figures are unchanged since that date — read them as of then, not today. Current mandi prices are shown below.</span>
         </div>
       )}
+
+      <MandiPrices />
 
       <div className="rounded-panel border border-amber-200 bg-amber-50 px-4 py-2 text-[12px] text-amber-800">
         Near-term mandi <b>directional intelligence</b> for procurement/selling support — not exact price prediction.
