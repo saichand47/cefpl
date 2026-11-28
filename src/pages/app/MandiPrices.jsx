@@ -123,7 +123,7 @@ export default function MandiPrices() {
         </table>
       </div>
       <div className="border-t border-line px-4 py-1.5 text-[11px] text-text-muted">
-        Newest reported price per market (average across varieties that day), ₹ per quintal. Source: data.gov.in daily mandi
+        Newest reported price per market (average across varieties that day) for markets that reported in the last 90 days, ₹ per quintal. Source: data.gov.in daily mandi
         prices, which typically publishes with a one-day lag and revises recent days. Arrivals are not available from this source.
       </div>
     </div>
