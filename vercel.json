@@ -1,10 +1,29 @@
 {
   "rewrites": [
-    { "source": "/api/eggsight/:path*", "destination": "/api/eggsight?path=:path*" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    {
+      "source": "/api/eggsight/:path*",
+      "destination": "/api/eggsight?path=:path*"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
   ],
   "functions": {
-    "api/eggsight.js": { "maxDuration": 60 }
+    "api/eggsight.js": {
+      "maxDuration": 60
+    },
+    "api/datagov.js": {
+      "maxDuration": 90
+    }
   },
-  "crons": [{ "path": "/api/keepalive", "schedule": "0 3 * * *" }]
+  "crons": [
+    {
+      "path": "/api/keepalive",
+      "schedule": "0 3 * * *"
+    }
+  ],
+  "regions": [
+    "bom1"
+  ]
 }
