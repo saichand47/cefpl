@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../supabaseClient';
-import { HORIZON_CAUTION } from '../../data/forecastReliability';
+import { useHorizonCaution } from '../../lib/useScorecard';
 import { EGGSIGHT_READ_BASE } from '../../lib/eggsightApi';
 
 // Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
@@ -277,6 +277,7 @@ function AnalystInsightPanel({ context, signal }) {
 const RANGES = [{ k: '30D', v: 30 }, { k: '60D', v: 60 }, { k: '90D', v: 90 }];
 
 export default function MarketDashboard() {
+  const caution = useHorizonCaution();
   const [params] = useSearchParams();
   const [full, setFull] = useState(null);
   const [latest, setLatest] = useState(null);
@@ -342,9 +343,9 @@ export default function MarketDashboard() {
         {full ? (
           <>
             <Kpi label="NECC Hyderabad" value={full.current_price} delta={latest?.zones?.find((z) => z.zone === 'Hyderabad')?.change_1d} spark={spark} animate />
-            <Kpi label="1-Day Forecast" value={full.forecast_1d?.predicted_price} delta={full.forecast_1d?.predicted_change} animate />
-            <Kpi label="7-Day Forecast" value={full.forecast_7d?.predicted_price} delta={full.forecast_7d?.predicted_change} animate caution={HORIZON_CAUTION['7d']} />
-            <Kpi label="14-Day Forecast" value={full.forecast_14d?.predicted_price} delta={full.forecast_14d?.predicted_change} animate caution={HORIZON_CAUTION['14d']} />
+            <Kpi label="1-Day Forecast" value={full.forecast_1d?.predicted_price} delta={full.forecast_1d?.predicted_change} animate caution={caution['1d']} />
+            <Kpi label="7-Day Forecast" value={full.forecast_7d?.predicted_price} delta={full.forecast_7d?.predicted_change} animate caution={caution['7d']} />
+            <Kpi label="14-Day Forecast" value={full.forecast_14d?.predicted_price} delta={full.forecast_14d?.predicted_change} animate caution={caution['14d']} />
             <div className="flex flex-1 items-center justify-between px-4 py-2.5">
               <div>
                 <p className="micro-label text-[9.5px] text-text-muted">Signal</p>

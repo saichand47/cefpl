@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ChevronRight, ArrowRight } from 'lucide-react';
 import { modulesData } from '../data/modules';
-import { HORIZON_CAUTION } from '../data/forecastReliability';
+import { useHorizonCaution } from '../lib/useScorecard';
 import { EGGSIGHT_READ_BASE } from '../lib/eggsightApi';
 
 const MotionDiv = motion.div;
@@ -24,6 +24,7 @@ const SIGNAL_PILL = {
 function InstrumentCard() {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
+  const caution = useHorizonCaution();
 
   useEffect(() => {
     fetch(`${API_BASE}/forecast`)
@@ -88,9 +89,9 @@ function InstrumentCard() {
   const deltaPct = delta != null && data.current_price ? (delta / (Number(data.current_price) - delta)) * 100 : null;
   const pill = SIGNAL_PILL[data.signal] || SIGNAL_PILL.neutral;
   const horizons = [
-    { k: '1-day', d: data.forecast?.['1_day'], caution: HORIZON_CAUTION['1d'] },
-    { k: '7-day', d: data.forecast?.['7_day'], caution: HORIZON_CAUTION['7d'] },
-    { k: '14-day', d: data.forecast?.['14_day'], caution: HORIZON_CAUTION['14d'] },
+    { k: '1-day', d: data.forecast?.['1_day'], caution: caution['1d'] },
+    { k: '7-day', d: data.forecast?.['7_day'], caution: caution['7d'] },
+    { k: '14-day', d: data.forecast?.['14_day'], caution: caution['14d'] },
   ];
 
   return (

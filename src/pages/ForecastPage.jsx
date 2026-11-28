@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, CircleAlert, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { HORIZON_CAUTION } from '../data/forecastReliability';
+import { useHorizonCaution, useScorecard } from '../lib/useScorecard';
 import { EGGSIGHT_READ_BASE } from '../lib/eggsightApi';
 
 // Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
@@ -271,7 +271,73 @@ function ForecastReasoning({ forecast, apiBase }) {
   );
 }
 
-function KpiCard({ label, price, change, mae, caution }) {
+const VERDICT = {
+  beats_no_change: { text: 'Beats no change', cls: 'bg-accent/10 text-positive-strong' },
+  level_with_no_change: { text: 'About level', cls: 'bg-neutral-100 text-text-secondary' },
+  worse_than_no_change: { text: 'Worse than no change', cls: 'bg-amber-50 text-amber-700' },
+  insufficient_data: { text: 'Too few forecasts yet', cls: 'bg-neutral-100 text-text-muted' },
+};
+
+/* ── Live scorecard: every archived forecast vs simply assuming no change ── */
+function ScorecardPanel({ scorecard }) {
+  const hyd = scorecard?.hyderabad;
+  if (!hyd) return null;
+  const rows = [['1d', '1-day'], ['7d', '7-day'], ['14d', '14-day']]
+    .map(([k, label]) => ({ k, label, s: hyd[k]?.last_90d }))
+    .filter((r) => r.s?.n);
+  if (!rows.length) return null;
+  const cur14 = hyd['14d']?.current_method_only;
+
+  return (
+    <div className="rounded-card border border-border bg-white p-5 shadow-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-display text-xl font-bold text-text-main">Live Scorecard</h2>
+        <span className="num text-[11px] text-text-muted">LAST 90 DAYS · SCORED TO {scorecard.as_of}</span>
+      </div>
+      <p className="mt-1.5 max-w-3xl text-[12.5px] leading-relaxed text-text-muted">
+        Every published forecast is checked against what NECC actually declared, and against the simplest
+        possible forecast: assuming today’s price doesn’t change. Lower error is better.
+      </p>
+      <div className="mt-4 overflow-x-auto">
+        <table className="num w-full min-w-[460px] text-[13px]">
+          <thead>
+            <tr className="micro-label text-[10px] text-text-muted">
+              <th className="py-2 pr-3 text-left font-medium">Horizon</th>
+              <th className="px-3 py-2 text-right font-medium">Forecasts</th>
+              <th className="px-3 py-2 text-right font-medium">Forecast error</th>
+              <th className="px-3 py-2 text-right font-medium">No-change error</th>
+              <th className="py-2 pl-3 text-right font-medium">Verdict</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ k, label, s }) => {
+              const v = VERDICT[s.verdict] || VERDICT.insufficient_data;
+              return (
+                <tr key={k} className="border-t border-border">
+                  <td className="py-2.5 pr-3 font-semibold text-text-main">{label}</td>
+                  <td className="px-3 py-2.5 text-right text-text-secondary">{s.n}</td>
+                  <td className="px-3 py-2.5 text-right text-text-main">±₹{Number(s.mae).toFixed(1)}</td>
+                  <td className="px-3 py-2.5 text-right text-text-secondary">±₹{Number(s.no_change_mae).toFixed(1)}</td>
+                  <td className="py-2.5 pl-3 text-right">
+                    <span className={`micro-label rounded-pill px-2 py-0.5 text-[9px] ${v.cls}`}>{v.text}</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {cur14 && cur14.verdict === 'insufficient_data' && (
+        <p className="mt-3 text-[11.5px] leading-relaxed text-text-muted">
+          The 14-day method changed on 28 Nov 2026 (it now averages the model with no change); its own track
+          record has {cur14.n || 0} scored forecast{cur14.n === 1 ? '' : 's'} so far. The 14-day row above includes earlier methods.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function KpiCard({ label, price, change, mae, baselineMae, caution }) {
   return (
     <div className={`rounded-card border bg-white p-5 shadow-card ${caution?.level === 'experimental' ? 'border-amber-200' : 'border-border'}`}>
       <div className="flex items-center justify-between gap-2">
@@ -291,7 +357,12 @@ function KpiCard({ label, price, change, mae, caution }) {
         ) : (
           <span className="text-text-muted">--</span>
         )}
-        {mae != null && <span className="text-[11.5px] text-text-muted">±₹{Number(mae).toFixed(0)} typical</span>}
+        {mae != null && (
+          <span className="text-[11.5px] text-text-muted">
+            ±₹{Number(mae).toFixed(0)} typical
+            {baselineMae != null && <> · no change ±₹{Number(baselineMae).toFixed(0)}</>}
+          </span>
+        )}
       </div>
       {caution?.level === 'experimental' && (
         <p className="mt-2 text-[10.5px] leading-snug text-amber-700/90">{caution.note}</p>
@@ -344,6 +415,8 @@ function ErrorState({ onRetry }) {
 export default function ForecastPage() {
   const [forecast, setForecast] = useState(null);
   const [accuracy, setAccuracy] = useState(null);
+  const scorecard = useScorecard();
+  const caution = useHorizonCaution();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -444,9 +517,9 @@ export default function ForecastPage() {
           {/* KPI row: forecasts with signed change, ±₹ typical error, and the signal card */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <KpiCard label="Current Price" price={forecast?.current_price} change={null} mae={null} />
-            <KpiCard label="1-Day Forecast" price={forecast?.forecast?.['1_day']?.price} change={forecast?.forecast?.['1_day']?.change} mae={accuracy?.mae_1d} caution={HORIZON_CAUTION['1d']} />
-            <KpiCard label="7-Day Forecast" price={forecast?.forecast?.['7_day']?.price} change={forecast?.forecast?.['7_day']?.change} mae={accuracy?.mae_7d} caution={HORIZON_CAUTION['7d']} />
-            <KpiCard label="14-Day Forecast" price={forecast?.forecast?.['14_day']?.price} change={forecast?.forecast?.['14_day']?.change} mae={accuracy?.mae_14d} caution={HORIZON_CAUTION['14d']} />
+            <KpiCard label="1-Day Forecast" price={forecast?.forecast?.['1_day']?.price} change={forecast?.forecast?.['1_day']?.change} mae={scorecard?.hyderabad?.['1d']?.last_90d?.mae ?? accuracy?.mae_1d} baselineMae={scorecard?.hyderabad?.['1d']?.last_90d?.no_change_mae} caution={caution['1d']} />
+            <KpiCard label="7-Day Forecast" price={forecast?.forecast?.['7_day']?.price} change={forecast?.forecast?.['7_day']?.change} mae={scorecard?.hyderabad?.['7d']?.last_90d?.mae ?? accuracy?.mae_7d} baselineMae={scorecard?.hyderabad?.['7d']?.last_90d?.no_change_mae} caution={caution['7d']} />
+            <KpiCard label="14-Day Forecast" price={forecast?.forecast?.['14_day']?.price} change={forecast?.forecast?.['14_day']?.change} mae={scorecard?.hyderabad?.['14d']?.last_90d?.mae ?? accuracy?.mae_14d} baselineMae={scorecard?.hyderabad?.['14d']?.last_90d?.no_change_mae} caution={caution['14d']} />
 
             {/* Signal card explains itself */}
             <div className={`rounded-card border p-5 ${signal.tint}`}>
@@ -470,6 +543,8 @@ export default function ForecastPage() {
           </div>
 
           <ForecastReasoning forecast={forecast} apiBase={API_BASE} />
+
+          <ScorecardPanel scorecard={scorecard} />
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_260px]">
             <div className="rounded-card border border-border bg-white p-5 shadow-card">
@@ -498,7 +573,7 @@ export default function ForecastPage() {
           <div className="border-t border-border pt-5">
             <p className="max-w-4xl text-[12.5px] leading-relaxed text-text-muted">
               Forecasts are statistical estimates based on NECC price history and market indicators — not
-              trading advice. Typical error (±₹) is the mean absolute error of past forecasts at that horizon.
+              trading advice. Typical error (±₹) is the mean absolute error of forecasts scored over the last 90 days, shown next to the error of simply assuming no change.
               {' '}In live checks since June 2026, simply assuming today’s price holds has been about as accurate
               as these forecasts — often more so at 1 day, when NECC rates usually don’t change. Use them for
               direction and context, not as a precise price.

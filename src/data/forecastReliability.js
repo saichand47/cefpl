@@ -11,8 +11,10 @@
 //                  window; nothing tested reliably beat no change at 14 days
 // 80% ranges held the actual price only 46–79% of the time.
 //
-// Review after each EggSight model change; clear a flag only once live scoring
-// shows that horizon beating no change over at least 30 forecasts.
+// Since 2026-11-28 the labels are normally derived from the live scorecard
+// (cautionFromScorecard below, fed by EggSight's /scorecard). These static
+// values are the fallback when the scorecard is unavailable, and are used for
+// a horizon whose current method has fewer than 30 scored forecasts.
 export const HORIZON_CAUTION = {
   '1d': {
     level: 'caution',
@@ -30,3 +32,35 @@ export const HORIZON_CAUTION = {
     note: 'Blends the model with today’s price. At 14 days no method has reliably beaten assuming no change — use for direction only.',
   },
 };
+
+const H_LABEL = { '1d': '1-day', '7d': '7-day', '14d': '14-day' };
+
+// Build the label map from the live scorecard. Uses only forecasts made with
+// the method served now (`current_method_only`), so a method change starts a
+// fresh track record instead of inheriting the old method's results.
+//   beats_no_change      -> no label
+//   level_with_no_change -> Indicative
+//   worse_than_no_change -> Indicative (1d/7d) / Experimental (14d)
+//   insufficient_data    -> static fallback above
+export function cautionFromScorecard(scorecard) {
+  const out = { ...HORIZON_CAUTION };
+  const hyd = scorecard?.hyderabad;
+  if (!hyd) return out;
+  for (const h of Object.keys(H_LABEL)) {
+    const s = hyd[h]?.current_method_only;
+    if (!s?.verdict || s.verdict === 'insufficient_data') continue;
+    const basis = `Across ${s.n} scored ${H_LABEL[h]} forecasts, typical error ±₹${Math.round(s.mae)} vs ±₹${Math.round(s.no_change_mae)} for assuming no change.`;
+    if (s.verdict === 'beats_no_change') {
+      out[h] = null;
+    } else if (s.verdict === 'level_with_no_change') {
+      out[h] = { level: 'caution', badge: 'Indicative', note: `About as accurate as assuming no change. ${basis}` };
+    } else {
+      out[h] = {
+        level: h === '14d' ? 'experimental' : 'caution',
+        badge: h === '14d' ? 'Experimental' : 'Indicative',
+        note: `Less accurate than assuming no change in live checks. ${basis}`,
+      };
+    }
+  }
+  return out;
+}

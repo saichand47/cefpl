@@ -19,6 +19,7 @@ const ALLOWED = [
   /^accuracy$/,
   /^zones$/,
   /^analyst\/context$/,
+  /^scorecard$/,
   /^history\/[A-Za-z0-9 ().,_-]{1,60}$/,
 ];
 
