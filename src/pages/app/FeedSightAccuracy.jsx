@@ -61,6 +61,10 @@ export default function FeedSightAccuracy() {
 
   return (
     <div className="mx-auto max-w-[1240px] space-y-4">
+      <div className="rounded-panel border border-amber-200 bg-amber-50 px-4 py-2 text-[12px] text-amber-800">
+        <b>History only.</b> These are the scores of the retired v1.2 forecasts (last batch July 2026). FeedSight is not
+        publishing forecasts at the moment — see Mandi Prices for why.
+      </div>
       <div className="rounded-panel border border-line bg-white px-4 py-2 text-[12px] text-text-muted">
         Forecast accuracy — each week's FeedSight forecast scored against the realized mandi modal price.
         Compares the served forecast (model blend, or naive fallback) to a pure naive last-price baseline. Lower MAE / higher directional % is better.
