@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../supabaseClient';
 import { HORIZON_CAUTION } from '../../data/forecastReliability';
+import { EGGSIGHT_READ_BASE } from '../../lib/eggsightApi';
 
-const API_BASE = import.meta.env.VITE_EGGSIGHT_API_URL || 'http://localhost:8000';
+// Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
+const API_BASE = EGGSIGHT_READ_BASE;
 const fmt = (n, d = 1) => (n == null ? '--' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: d }));
 
 /* Smooth count-up when a numeric value changes */

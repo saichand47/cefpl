@@ -4,9 +4,11 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { ChevronRight, ArrowRight } from 'lucide-react';
 import { modulesData } from '../data/modules';
 import { HORIZON_CAUTION } from '../data/forecastReliability';
+import { EGGSIGHT_READ_BASE } from '../lib/eggsightApi';
 
 const MotionDiv = motion.div;
-const API_BASE = import.meta.env.VITE_EGGSIGHT_API_URL || 'http://localhost:8000';
+// Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
+const API_BASE = EGGSIGHT_READ_BASE;
 
 const fmt = (n) => (n == null ? '--' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: 1 }));
 const sign = (n) => (n == null ? '--' : `${n >= 0 ? '+' : '−'}${Math.abs(Number(n)).toFixed(1)}`);
@@ -21,7 +23,6 @@ const SIGNAL_PILL = {
 /* ── Live instrument card: ink history + dashed green forecast continuation ── */
 function InstrumentCard() {
   const [data, setData] = useState(null);
-  const [accuracy, setAccuracy] = useState(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -29,10 +30,6 @@ function InstrumentCard() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => (d ? setData(d) : setFailed(true)))
       .catch(() => setFailed(true));
-    fetch(`${API_BASE}/accuracy`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setAccuracy)
-      .catch(() => {});
   }, []);
 
   const chart = useMemo(() => {
@@ -91,7 +88,7 @@ function InstrumentCard() {
   const deltaPct = delta != null && data.current_price ? (delta / (Number(data.current_price) - delta)) * 100 : null;
   const pill = SIGNAL_PILL[data.signal] || SIGNAL_PILL.neutral;
   const horizons = [
-    { k: '1-day', d: data.forecast?.['1_day'] },
+    { k: '1-day', d: data.forecast?.['1_day'], caution: HORIZON_CAUTION['1d'] },
     { k: '7-day', d: data.forecast?.['7_day'], caution: HORIZON_CAUTION['7d'] },
     { k: '14-day', d: data.forecast?.['14_day'], caution: HORIZON_CAUTION['14d'] },
   ];
@@ -157,7 +154,7 @@ function InstrumentCard() {
 
         <div className="num flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-border py-3 text-[10px] text-text-muted">
           <span>SOURCE: NECC · UPD 06:00 / 14:00 IST</span>
-          {accuracy?.mape_1d != null && <span>MODEL MAPE {accuracy.mape_1d}% (1D)</span>}
+          <span>FORECASTS ARE INDICATIVE</span>
         </div>
       </div>
 
@@ -272,7 +269,7 @@ export default function LandingPage() {
             </MotionDiv>
             <MotionDiv variants={heroItem}>
               <h1 className="text-display text-[38px] font-bold leading-[1.06] md:text-[47px]">
-                Sell smarter with a 14-day egg price outlook.
+                Sell smarter with live NECC rates and a short-term price outlook.
               </h1>
             </MotionDiv>
             <MotionDiv variants={heroItem}>

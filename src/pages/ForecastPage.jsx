@@ -3,8 +3,10 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, CircleAlert, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { HORIZON_CAUTION } from '../data/forecastReliability';
+import { EGGSIGHT_READ_BASE } from '../lib/eggsightApi';
 
-const API_BASE = import.meta.env.VITE_EGGSIGHT_API_URL || 'http://localhost:8000';
+// Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
+const API_BASE = EGGSIGHT_READ_BASE;
 const MotionDiv = motion.div;
 
 function formatPrice(value) {
@@ -241,9 +243,11 @@ function ForecastReasoning({ forecast, apiBase }) {
 
   // 5. Year-over-year context
   if (yoy?.price_last_year && yoy?.premium_vs_last_year) {
-    const pct = ((yoy.premium_vs_last_year / yoy.price_last_year) * 100).toFixed(0);
+    const diff = Number(yoy.premium_vs_last_year);
+    const pct = Math.abs((diff / yoy.price_last_year) * 100).toFixed(0);
     bullets.push(
-      `Compared to this date last year (₹${yoy.price_last_year}), current prices carry a ₹${yoy.premium_vs_last_year} premium (+${pct}%). ` +
+      `Compared to this date last year (₹${yoy.price_last_year}), current prices are ` +
+      `₹${Math.abs(diff).toFixed(0)} ${diff > 0 ? 'higher' : 'lower'} (${diff > 0 ? '+' : '−'}${pct}%). ` +
       'The model factors in seasonal patterns from prior years when projecting the 14-day trend.'
     );
   }
@@ -440,7 +444,7 @@ export default function ForecastPage() {
           {/* KPI row: forecasts with signed change, ±₹ typical error, and the signal card */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <KpiCard label="Current Price" price={forecast?.current_price} change={null} mae={null} />
-            <KpiCard label="1-Day Forecast" price={forecast?.forecast?.['1_day']?.price} change={forecast?.forecast?.['1_day']?.change} mae={accuracy?.mae_1d} />
+            <KpiCard label="1-Day Forecast" price={forecast?.forecast?.['1_day']?.price} change={forecast?.forecast?.['1_day']?.change} mae={accuracy?.mae_1d} caution={HORIZON_CAUTION['1d']} />
             <KpiCard label="7-Day Forecast" price={forecast?.forecast?.['7_day']?.price} change={forecast?.forecast?.['7_day']?.change} mae={accuracy?.mae_7d} caution={HORIZON_CAUTION['7d']} />
             <KpiCard label="14-Day Forecast" price={forecast?.forecast?.['14_day']?.price} change={forecast?.forecast?.['14_day']?.change} mae={accuracy?.mae_14d} caution={HORIZON_CAUTION['14d']} />
 
@@ -494,10 +498,10 @@ export default function ForecastPage() {
           <div className="border-t border-border pt-5">
             <p className="max-w-4xl text-[12.5px] leading-relaxed text-text-muted">
               Forecasts are statistical estimates based on NECC price history and market indicators — not
-              trading advice. Typical error (±₹) is the trailing-30-day mean absolute error per horizon.
-              {accuracy?.mape_1d != null && (
-                <span className="num"> Model accuracy: MAPE {accuracy.mape_1d}% (1D){accuracy.mape_7d != null ? ` · ${accuracy.mape_7d}% (7D)` : ''} over {accuracy.total_forecasts_evaluated} evaluated forecasts.</span>
-              )}
+              trading advice. Typical error (±₹) is the mean absolute error of past forecasts at that horizon.
+              {' '}In live checks since June 2026, simply assuming today’s price holds has been about as accurate
+              as these forecasts — often more so at 1 day, when NECC rates usually don’t change. Use them for
+              direction and context, not as a precise price.
             </p>
           </div>
             </>

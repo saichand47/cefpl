@@ -2,9 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../supabaseClient';
+import { EGGSIGHT_READ_BASE } from '../lib/eggsightApi';
 
 const MotionDiv = motion.div;
-const API_BASE = import.meta.env.VITE_EGGSIGHT_API_URL || 'http://localhost:8000';
+// Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
+const API_BASE = EGGSIGHT_READ_BASE;
 
 /* ── Utility bar: paper strip with live NECC ticker crawl ──────────── */
 function UtilityBar() {

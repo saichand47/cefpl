@@ -1,25 +1,32 @@
 // Per-horizon reliability flags for the EggSight forecast display.
 //
-// Live scoring of the archived daily forecasts (Jun 7 – Jul 15 2026; see
-// EggSight/forecasts/baseline_backtest_results.json and the 2026-07-16
-// forecast-accuracy-audit) found the 14-day model materially worse than a
-// no-change baseline (MAE ~2.6× naive) with a persistent one-sided bias, and
-// the 7-day model also trailing the baseline in that window. Until retrained
-// models beat the baseline in live scoring, the UI labels those horizons so
-// a farmer never mistakes them for settled numbers.
+// Basis: live scoring of every archived Hyderabad forecast, 2026-06-07 ..
+// 2026-11-26 (~150 per horizon), against a "no change" baseline (today's price
+// carried forward). Error ratio model / no-change:
+//   1-day  1.37  — NECC rates are unchanged on ~58% of days, but the model
+//                  predicts a small move every day
+//   7-day  1.08  — roughly level with no change
+//   14-day ~1.0  — since 2026-11-28 the served value is the average of the ML
+//                  model and no change, the most robust option in that
+//                  window; nothing tested reliably beat no change at 14 days
+// 80% ranges held the actual price only 46–79% of the time.
 //
-// Review after each EggSight retrain; clear the flag once live scoring shows
-// the horizon beating naive persistence.
+// Review after each EggSight model change; clear a flag only once live scoring
+// shows that horizon beating no change over at least 30 forecasts.
 export const HORIZON_CAUTION = {
-  '1d': null,
+  '1d': {
+    level: 'caution',
+    badge: 'Indicative',
+    note: 'NECC rates stay unchanged on most days; recently this estimate was less accurate than assuming no change.',
+  },
   '7d': {
     level: 'caution',
     badge: 'Indicative',
-    note: 'In recent live checks this outlook was less accurate than assuming no price change.',
+    note: 'Recently about as accurate as assuming no price change. Treat as a rough guide.',
   },
   '14d': {
     level: 'experimental',
     badge: 'Experimental',
-    note: 'Under review: recently less accurate than assuming no price change, and it has run too low while prices were rising. Use for direction only.',
+    note: 'Blends the model with today’s price. At 14 days no method has reliably beaten assuming no change — use for direction only.',
   },
 };

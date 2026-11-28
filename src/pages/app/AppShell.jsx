@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, Navigate, Link, useNavigate } from 'react-router-dom';
 import { LogOut, Command } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
+import { EGGSIGHT_READ_BASE } from '../../lib/eggsightApi';
 
-const API_BASE = import.meta.env.VITE_EGGSIGHT_API_URL || 'http://localhost:8000';
+// Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
+const API_BASE = EGGSIGHT_READ_BASE;
 
 function useProfile(user) {
   const [profile, setProfile] = useState(null);
