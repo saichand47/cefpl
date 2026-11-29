@@ -23,7 +23,10 @@ const ALLOWED = [
   /^history\/[A-Za-z0-9 ().,_-]{1,60}$/,
 ];
 
-const PASS_PARAMS = ['days'];
+// Only the history lengths the site requests (ForecastPage 30/90/180/365, portal
+// dashboard 400). Each distinct value is a separate CDN cache entry and a call to
+// the free Render instance, so arbitrary values are refused (review 2026-11-29).
+const ALLOWED_DAYS = new Set(['30', '90', '180', '365', '400']);
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -42,9 +45,13 @@ export default async function handler(req, res) {
   }
 
   const qs = new URLSearchParams();
-  for (const k of PASS_PARAMS) {
-    const v = req.query[k];
-    if (typeof v === 'string' && /^\d{1,4}$/.test(v)) qs.set(k, v);
+  const extra = Object.keys(req.query || {}).filter((k) => k !== 'path' && k !== 'days');
+  if (extra.length) return res.status(400).json({ error: `parameter not allowed: ${extra[0]}` });
+  if (req.query.days !== undefined) {
+    if (!path.startsWith('history/') || !ALLOWED_DAYS.has(String(req.query.days))) {
+      return res.status(400).json({ error: 'days must be one of 30, 90, 180, 365, 400 (history only)' });
+    }
+    qs.set('days', String(req.query.days));
   }
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
   const url = `${UPSTREAM}/${encodedPath}${qs.size ? `?${qs}` : ''}`;
