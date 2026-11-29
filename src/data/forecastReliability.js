@@ -35,9 +35,25 @@ export const HORIZON_CAUTION = {
 
 const H_LABEL = { '1d': '1-day', '7d': '7-day', '14d': '14-day' };
 
-// Build the label map from the live scorecard. Uses only forecasts made with
-// the method served now (`current_method_only`), so a method change starts a
-// fresh track record instead of inheriting the old method's results.
+const MIN_N = 30;
+
+// Track record of the method served NOW for one horizon: its last 90 days when
+// it has >= 30 scored forecasts there (matches the scorecard table, which shows
+// 90 days), else its all-time record if that has >= 30, else null ("no track
+// record yet"). Old methods never count, so a method change starts fresh.
+// Review fix 2026-11-29: labels used the all-time record and could contradict
+// the 90-day table on the same page; the 14-day card showed old methods' error.
+export function currentMethodRecord(scorecard, h) {
+  const w = scorecard?.hyderabad?.[h];
+  if (!w) return null;
+  const recent = w.current_method_last_90d;
+  if (recent?.n >= MIN_N && recent.verdict) return { ...recent, window: 'last 90 days' };
+  const all = w.current_method_only;
+  if (all?.n >= MIN_N && all.verdict) return { ...all, window: 'all time' };
+  return null;
+}
+
+// Build the label map from the live scorecard (currentMethodRecord above).
 //   beats_no_change      -> no label
 //   level_with_no_change -> Indicative
 //   worse_than_no_change -> Indicative (1d/7d) / Experimental (14d)
@@ -47,9 +63,9 @@ export function cautionFromScorecard(scorecard) {
   const hyd = scorecard?.hyderabad;
   if (!hyd) return out;
   for (const h of Object.keys(H_LABEL)) {
-    const s = hyd[h]?.current_method_only;
-    if (!s?.verdict || s.verdict === 'insufficient_data') continue;
-    const basis = `Across ${s.n} scored ${H_LABEL[h]} forecasts, typical error ±₹${Math.round(s.mae)} vs ±₹${Math.round(s.no_change_mae)} for assuming no change.`;
+    const s = currentMethodRecord(scorecard, h);
+    if (!s || s.verdict === 'insufficient_data') continue;
+    const basis = `${s.window === 'last 90 days' ? 'Over the last 90 days' : 'Since it was introduced'}, ${s.n} scored ${H_LABEL[h]} forecasts had typical error ±₹${Math.round(s.mae)} vs ±₹${Math.round(s.no_change_mae)} for assuming no change.`;
     if (s.verdict === 'beats_no_change') {
       out[h] = null;
     } else if (s.verdict === 'level_with_no_change') {

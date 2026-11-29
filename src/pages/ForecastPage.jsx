@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, CircleAlert, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useHorizonCaution, useScorecard } from '../lib/useScorecard';
+import { currentMethodRecord } from '../data/forecastReliability';
 import { EGGSIGHT_READ_BASE } from '../lib/eggsightApi';
 
 // Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
@@ -337,7 +338,7 @@ function ScorecardPanel({ scorecard }) {
   );
 }
 
-function KpiCard({ label, price, change, mae, baselineMae, caution }) {
+function KpiCard({ label, price, change, mae, baselineMae, caution, noRecord }) {
   return (
     <div className={`rounded-card border bg-white p-5 shadow-card ${caution?.level === 'experimental' ? 'border-amber-200' : 'border-border'}`}>
       <div className="flex items-center justify-between gap-2">
@@ -357,6 +358,7 @@ function KpiCard({ label, price, change, mae, baselineMae, caution }) {
         ) : (
           <span className="text-text-muted">--</span>
         )}
+        {mae == null && noRecord && <span className="text-[11.5px] text-text-muted">new method · no track record yet</span>}
         {mae != null && (
           <span className="text-[11.5px] text-text-muted">
             ±₹{Number(mae).toFixed(0)} typical
@@ -417,6 +419,8 @@ export default function ForecastPage() {
   const [accuracy, setAccuracy] = useState(null);
   const scorecard = useScorecard();
   const caution = useHorizonCaution();
+  // typical error of the method served now (see currentMethodRecord)
+  const rec = { '1d': currentMethodRecord(scorecard, '1d'), '7d': currentMethodRecord(scorecard, '7d'), '14d': currentMethodRecord(scorecard, '14d') };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -517,9 +521,9 @@ export default function ForecastPage() {
           {/* KPI row: forecasts with signed change, ±₹ typical error, and the signal card */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <KpiCard label="Current Price" price={forecast?.current_price} change={null} mae={null} />
-            <KpiCard label="1-Day Forecast" price={forecast?.forecast?.['1_day']?.price} change={forecast?.forecast?.['1_day']?.change} mae={scorecard?.hyderabad?.['1d']?.last_90d?.mae ?? accuracy?.mae_1d} baselineMae={scorecard?.hyderabad?.['1d']?.last_90d?.no_change_mae} caution={caution['1d']} />
-            <KpiCard label="7-Day Forecast" price={forecast?.forecast?.['7_day']?.price} change={forecast?.forecast?.['7_day']?.change} mae={scorecard?.hyderabad?.['7d']?.last_90d?.mae ?? accuracy?.mae_7d} baselineMae={scorecard?.hyderabad?.['7d']?.last_90d?.no_change_mae} caution={caution['7d']} />
-            <KpiCard label="14-Day Forecast" price={forecast?.forecast?.['14_day']?.price} change={forecast?.forecast?.['14_day']?.change} mae={scorecard?.hyderabad?.['14d']?.last_90d?.mae ?? accuracy?.mae_14d} baselineMae={scorecard?.hyderabad?.['14d']?.last_90d?.no_change_mae} caution={caution['14d']} />
+            <KpiCard label="1-Day Forecast" price={forecast?.forecast?.['1_day']?.price} change={forecast?.forecast?.['1_day']?.change} mae={rec['1d']?.mae ?? (scorecard ? null : accuracy?.mae_1d)} baselineMae={rec['1d']?.no_change_mae} noRecord={!!scorecard && !rec['1d']} caution={caution['1d']} />
+            <KpiCard label="7-Day Forecast" price={forecast?.forecast?.['7_day']?.price} change={forecast?.forecast?.['7_day']?.change} mae={rec['7d']?.mae ?? (scorecard ? null : accuracy?.mae_7d)} baselineMae={rec['7d']?.no_change_mae} noRecord={!!scorecard && !rec['7d']} caution={caution['7d']} />
+            <KpiCard label="14-Day Forecast" price={forecast?.forecast?.['14_day']?.price} change={forecast?.forecast?.['14_day']?.change} mae={rec['14d']?.mae ?? (scorecard ? null : accuracy?.mae_14d)} baselineMae={rec['14d']?.no_change_mae} noRecord={!!scorecard && !rec['14d']} caution={caution['14d']} />
 
             {/* Signal card explains itself */}
             <div className={`rounded-card border p-5 ${signal.tint}`}>
@@ -573,7 +577,7 @@ export default function ForecastPage() {
           <div className="border-t border-border pt-5">
             <p className="max-w-4xl text-[12.5px] leading-relaxed text-text-muted">
               Forecasts are statistical estimates based on NECC price history and market indicators — not
-              trading advice. Typical error (±₹) is the mean absolute error of forecasts scored over the last 90 days, shown next to the error of simply assuming no change.
+              trading advice. Typical error (±₹) is the mean absolute error of the method in use now (its last 90 days where possible), shown next to the error of simply assuming no change.
               {' '}In live checks since June 2026, simply assuming today’s price holds has been about as accurate
               as these forecasts — often more so at 1 day, when NECC rates usually don’t change. Use them for
               direction and context, not as a precise price.
