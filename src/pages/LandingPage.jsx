@@ -145,7 +145,7 @@ function InstrumentCard() {
             <div key={k} className="px-3 py-2.5 first:pl-0 last:pr-0" title={caution?.note}>
               <p className="micro-label text-[10px] text-text-muted">
                 {k}
-                {caution && <span className="ml-1 align-middle text-[8px] text-amber-600">{caution.level === 'experimental' ? 'EXP' : 'IND'}</span>}
+                {caution && <span className={`ml-1 align-middle text-[8px] ${caution.level === 'new' ? 'text-emerald-700' : 'text-amber-600'}`}>{caution.level === 'experimental' ? 'EXP' : caution.level === 'new' ? 'NEW' : 'IND'}</span>}
               </p>
               <p className="num mt-0.5 text-[15px] font-semibold text-text-main">₹{fmt(d?.price)}</p>
               <p className={`num text-[11.5px] font-medium ${deltaColor(d?.change)}`}>{sign(d?.change)}</p>

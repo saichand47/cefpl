@@ -66,7 +66,7 @@ function Kpi({ label, value, suffix, delta, spark, animate, caution }) {
       <div className="min-w-0">
         <p className="micro-label truncate text-[9.5px] text-text-muted">
           {label}
-          {caution && <span className="ml-1 text-[8px] text-amber-600">{caution.level === 'experimental' ? 'EXP' : 'IND'}</span>}
+          {caution && <span className={`ml-1 text-[8px] ${caution.level === 'new' ? 'text-emerald-700' : 'text-amber-600'}`}>{caution.level === 'experimental' ? 'EXP' : caution.level === 'new' ? 'NEW' : 'IND'}</span>}
         </p>
         <div className="flex items-baseline gap-1.5">
           <span className="num text-[19px] font-semibold leading-tight">{value == null ? '--' : `₹${fmt(shown, 1)}`}</span>

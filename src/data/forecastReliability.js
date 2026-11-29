@@ -1,35 +1,30 @@
 // Per-horizon reliability flags for the EggSight forecast display.
 //
-// Basis: live scoring of every archived Hyderabad forecast, 2026-06-07 ..
-// 2026-11-26 (~150 per horizon), against a "no change" baseline (today's price
-// carried forward). Error ratio model / no-change:
-//   1-day  1.37  — NECC rates are unchanged on ~58% of days, but the model
-//                  predicts a small move every day
-//   7-day  1.08  — roughly level with no change
-//   14-day ~1.0  — since 2026-11-28 the served value is the average of the ML
-//                  model and no change, the most robust option in that
-//                  window; nothing tested reliably beat no change at 14 days
-// 80% ranges held the actual price only 46–79% of the time.
+// Since 2026-11-29 every horizon is served by EggSight v4 (one model pooled over
+// all NECC zones), which passed a one-time sealed test on Jan 2025 - Nov 2026,
+// data never used to build it. Hyderabad typical error vs "no change":
+//   1-day ±₹3.5 vs ±₹4.3, 7-day ±₹19 vs ±₹24, 14-day ±₹29 vs ±₹37 (~19% better).
+// The models served before were less accurate than "no change" in live checks.
 //
-// Since 2026-11-28 the labels are normally derived from the live scorecard
-// (cautionFromScorecard below, fed by EggSight's /scorecard). These static
-// values are the fallback when the scorecard is unavailable, and are used for
-// a horizon whose current method has fewer than 30 scored forecasts.
+// Labels come from the live scorecard (cautionFromScorecard). Until the served
+// method has 30 live scored forecasts, the card shows its sealed-test record
+// (sealedRecord) instead. These static values are the fallback when the
+// scorecard is unavailable.
 export const HORIZON_CAUTION = {
   '1d': {
     level: 'caution',
     badge: 'Indicative',
-    note: 'NECC rates stay unchanged on most days; recently this estimate was less accurate than assuming no change.',
+    note: 'Live accuracy unavailable right now. NECC rates stay unchanged on most days; treat as a guide.',
   },
   '7d': {
     level: 'caution',
     badge: 'Indicative',
-    note: 'Recently about as accurate as assuming no price change. Treat as a rough guide.',
+    note: 'Live accuracy unavailable right now. Treat as a guide.',
   },
   '14d': {
-    level: 'experimental',
-    badge: 'Experimental',
-    note: 'Blends the model with today’s price. At 14 days no method has reliably beaten assuming no change — use for direction only.',
+    level: 'caution',
+    badge: 'Indicative',
+    note: 'Live accuracy unavailable right now. Two weeks ahead is uncertain; treat as a guide.',
   },
 };
 
@@ -53,6 +48,15 @@ export function currentMethodRecord(scorecard, h) {
   return null;
 }
 
+// Sealed-test record of the method served NOW, shown while it has no live
+// record (currentMethodRecord is null). null if the method was not decided by
+// a sealed test.
+export function sealedRecord(scorecard, h) {
+  const st = scorecard?.hyderabad?.[h]?.sealed_test;
+  if (!st || st.verdict !== 'pass' || !(st.mae > 0) || !(st.no_change_mae > 0)) return null;
+  return st;
+}
+
 // Build the label map from the live scorecard (currentMethodRecord above).
 //   beats_no_change      -> no label
 //   level_with_no_change -> Indicative
@@ -64,7 +68,18 @@ export function cautionFromScorecard(scorecard) {
   if (!hyd) return out;
   for (const h of Object.keys(H_LABEL)) {
     const s = currentMethodRecord(scorecard, h);
-    if (!s || s.verdict === 'insufficient_data') continue;
+    if (!s || s.verdict === 'insufficient_data') {
+      const st = sealedRecord(scorecard, h);
+      if (st) {
+        const pct = Math.round((1 - st.ratio) * 100);
+        out[h] = {
+          level: 'new',
+          badge: 'New model',
+          note: `New model. In a sealed test on Jan 2025 – Nov 2026 (data it never saw), its ${H_LABEL[h]} forecasts had typical error ±₹${st.mae.toFixed(1)} vs ±₹${st.no_change_mae.toFixed(1)} for assuming no change (${pct}% better). Its live record starts 29 Nov 2026.`,
+        };
+      }
+      continue;
+    }
     const basis = `${s.window === 'last 90 days' ? 'Over the last 90 days' : 'Since it was introduced'}, ${s.n} scored ${H_LABEL[h]} forecasts had typical error ±₹${Math.round(s.mae)} vs ±₹${Math.round(s.no_change_mae)} for assuming no change.`;
     if (s.verdict === 'beats_no_change') {
       out[h] = null;
