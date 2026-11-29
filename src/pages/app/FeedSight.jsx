@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import MandiPrices from './MandiPrices';
+import BuyingWatch from './BuyingWatch';
 
 /* FeedSight — mandi prices for CEFPL's feed ingredients (maize, soybean).
    Internal CEFPL portal page.
@@ -13,7 +14,12 @@ import MandiPrices from './MandiPrices';
    - Soybean: no model has beaten "no change" in live or backtest scoring.
    The previous forecast table (v1.2, last batch July 2026) is retired; its
    code is in git history and its track record stays on the Forecast History
-   page. Forecasts return only when a model passes a new sealed test. */
+   page. Forecasts return only when a model passes a new sealed test.
+
+   Since 2026-11-29: two candidates (v2, and the v3 challenger aimed at what CEFPL buys:
+   maize in TG/KA/MP/AP and soymeal) are in a pre-registered LIVE test (FeedSight repo
+   live/, sealed/). Verdicts from about mid-February 2027. Until a group passes, this page
+   shows prices only (BuyingWatch: soymeal + maize in the buying states). */
 
 export default function FeedSight() {
   return (
@@ -36,11 +42,15 @@ export default function FeedSight() {
           </li>
         </ul>
         <p className="mt-2.5 max-w-3xl text-[12px] leading-relaxed text-text-muted">
-          Use the current prices below as your reference. The July 2026 forecasts have been retired; their track record
-          is on the <Link to="/app/feedsight/accuracy" className="font-semibold text-accent hover:underline">Forecast History</Link> page.
-          A new maize model can be tested once a few months of fresh data have accumulated (early 2027).
+          Use the current prices below as your reference. New models for maize, soybean and soymeal are now being tested
+          live: each week they record their forecasts before the prices are known, and they are scored against what
+          actually happened. Only a model that passes will be published here, from about mid-February 2027 (soymeal
+          from late March). The July 2026 forecasts have been retired; their track record is on the{' '}
+          <Link to="/app/feedsight/accuracy" className="font-semibold text-accent hover:underline">Forecast History</Link> page.
         </p>
       </div>
+
+      <BuyingWatch />
 
       <MandiPrices />
     </div>
