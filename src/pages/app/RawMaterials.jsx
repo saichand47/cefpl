@@ -8,6 +8,9 @@ const MATERIALS = [
   { id: 'maize', label: 'Maize', color: '#047857' },
 ];
 
+/** Today's date in India as YYYY-MM-DD (toISOString() is UTC: yesterday before 05:30 IST). */
+const todayIST = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
 const fmt = (n, d = 2) => (n == null ? '--' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: d }));
 
 /** Least-squares linear trend over recent entries → projected price in `daysAhead` days. */
@@ -45,7 +48,7 @@ export default function RawMaterials() {
   const { user, profile } = useOutletContext();
   const isAdmin = profile?.role === 'admin';
   const [rows, setRows] = useState([]);
-  const [form, setForm] = useState({ material: 'soybean_meal', price_per_kg: '', market: '', recorded_on: new Date().toISOString().slice(0, 10), notes: '' });
+  const [form, setForm] = useState({ material: 'soybean_meal', price_per_kg: '', market: '', recorded_on: todayIST(), notes: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
