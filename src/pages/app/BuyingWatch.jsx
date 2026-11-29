@@ -40,14 +40,15 @@ export default function BuyingWatch() {
   useEffect(() => {
     let active = true;
     Promise.all([
+      // newest 60 weeks (the table only grows), returned newest-first and reversed below
       supabase.from('feedsight_soymeal_estimate').select('week_start, implied_rs_t, quoted_rs_t')
-        .order('week_start', { ascending: true }).limit(60),
+        .order('week_start', { ascending: false }).limit(60),
       supabase.from('feedsight_maize_region_weekly').select('week_start, state, median_modal, markets')
         .order('week_start', { ascending: true }),
     ]).then(([m, z]) => {
       if (!active) return;
       if (m.error || z.error) { setErr((m.error || z.error).message); return; }
-      setMeal(m.data || []); setMaize(z.data || []);
+      setMeal([...(m.data || [])].reverse()); setMaize(z.data || []);
     });
     return () => { active = false; };
   }, []);

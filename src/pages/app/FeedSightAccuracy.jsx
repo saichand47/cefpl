@@ -63,7 +63,7 @@ export default function FeedSightAccuracy() {
     <div className="mx-auto max-w-[1240px] space-y-4">
       <div className="rounded-panel border border-amber-200 bg-amber-50 px-4 py-2 text-[12px] text-amber-800">
         <b>History only.</b> These are the scores of the retired v1.2 forecasts (last batch July 2026). FeedSight is not
-        publishing forecasts at the moment — see Mandi Prices for why.
+        publishing forecasts at the moment — the FeedSight page explains why and what is being tested.
       </div>
       <div className="rounded-panel border border-line bg-white px-4 py-2 text-[12px] text-text-muted">
         Forecast accuracy — each week's FeedSight forecast scored against the realized mandi modal price.
@@ -72,9 +72,8 @@ export default function FeedSightAccuracy() {
 
       {alerts.length > 0 && (
         <div className="rounded-panel border border-red-300 bg-red-50 px-4 py-2.5 text-[12.5px] text-negative">
-          ⚠ <b>Underperformance alert:</b> over the trailing 12 weeks the model is NOT beating naive for{' '}
-          {alerts.map((a) => `${a.crop ? a.crop + ' ' : ''}${HZ[a.horizon]}`).join(', ')}. Consider a retrain
-          (<code>monthly_retrain.sh</code>) — it will keep the new model only if it passes the gate.
+          ⚠ In its last 12 scored weeks the retired v1.2 model did NOT beat naive for{' '}
+          {alerts.map((a) => `${a.crop ? a.crop + ' ' : ''}${HZ[a.horizon]}`).join(', ')} — one reason it was retired.
         </div>
       )}
 
