@@ -288,6 +288,10 @@ function ScorecardPanel({ scorecard }) {
     .filter((r) => r.s?.n);
   if (!rows.length) return null;
   const cur14 = hyd['14d']?.current_method_only;
+  // horizons now served by a model that passed the sealed test but has no live record yet
+  const sealed = [['1d', '1-day'], ['7d', '7-day'], ['14d', '14-day']]
+    .map(([k, label]) => ({ label, st: hyd[k]?.sealed_test, cur: hyd[k]?.current_method_only }))
+    .filter((x) => x.st?.verdict === 'pass' && !(x.cur?.n >= 30));
 
   return (
     <div className="rounded-card border border-border bg-white p-5 shadow-card">
@@ -328,10 +332,18 @@ function ScorecardPanel({ scorecard }) {
           </tbody>
         </table>
       </div>
-      {cur14 && cur14.verdict === 'insufficient_data' && (
+      {sealed.length > 0 ? (
         <p className="mt-3 text-[11.5px] leading-relaxed text-text-muted">
-          The 14-day method changed on 28 Nov 2026 (it now averages the model with no change); its own track
-          record has {cur14.n || 0} scored forecast{cur14.n === 1 ? '' : 's'} so far. The 14-day row above includes earlier methods.
+          On 29 Nov 2026 the {sealed.map((x) => x.label).join(', ')} forecast{sealed.length > 1 ? 's' : ''} switched to a new model
+          that passed a sealed test on Jan 2025 – Nov 2026 (data it never saw):{' '}
+          {sealed.map((x, i) => (
+            <span key={x.label}>{i > 0 ? '; ' : ''}{x.label} ±₹{Number(x.st.mae).toFixed(1)} vs ±₹{Number(x.st.no_change_mae).toFixed(1)} for no change</span>
+          ))}. The rows above are the previous models’ last 90 days; the new model’s live record starts now.
+        </p>
+      ) : cur14 && cur14.verdict === 'insufficient_data' && (
+        <p className="mt-3 text-[11.5px] leading-relaxed text-text-muted">
+          The 14-day method changed recently; its own track record has {cur14.n || 0} scored
+          forecast{cur14.n === 1 ? '' : 's'} so far. The 14-day row above includes earlier methods.
         </p>
       )}
     </div>
@@ -583,9 +595,10 @@ export default function ForecastPage() {
             <p className="max-w-4xl text-[12.5px] leading-relaxed text-text-muted">
               Forecasts are statistical estimates based on NECC price history and market indicators — not
               trading advice. Typical error (±₹) is the mean absolute error of the method in use now (its last 90 days where possible), shown next to the error of simply assuming no change.
-              {' '}In live checks since June 2026, simply assuming today’s price holds has been about as accurate
-              as these forecasts — often more so at 1 day, when NECC rates usually don’t change. Use them for
-              direction and context, not as a precise price.
+              {' '}The models published until 28 Nov 2026 were, in live checks, about as accurate as simply
+              assuming today’s price holds. The current model (from 29 Nov 2026) beat that by about 19% in a
+              sealed test on Jan 2025 – Nov 2026 data it never saw; its live record appears above as it builds
+              up. Use the forecasts for direction and context, not as a precise price.
             </p>
           </div>
             </>
