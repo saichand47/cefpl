@@ -95,3 +95,35 @@ export function cautionFromScorecard(scorecard) {
   }
   return out;
 }
+
+// Live record of the bullish / bearish / neutral direction signal (EggSight scorecard
+// "signal" block, added 2026-11-30): a call is right if the Hyderabad price moved more than
+// the threshold (Rs 10 per 100 eggs) that way 7 days later. Null until the scorecard has it.
+export function signalRecord(scorecard) {
+  const s = scorecard?.signal?.['7d'];
+  const all = s?.all;
+  if (!all?.calls || !all.n) return null;
+  const recent = s.last_90d?.calls;
+  const neutral = all.neutral || { n: 0, right: 0 };
+  return {
+    since: all.since,
+    threshold: scorecard.signal.threshold_rs,
+    calls: all.calls,
+    recent: recent && recent.n ? recent : null,
+    neutralMovedPct: neutral.n ? Math.round(((neutral.n - neutral.right) / neutral.n) * 100) : null,
+    neutralN: neutral.n,
+  };
+}
+
+export function signalRecordText(rec) {
+  if (!rec) return null;
+  const since = new Date(rec.since).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const parts = [`Since ${since}: ${rec.calls.right} of ${rec.calls.n} bullish/bearish calls were right after 7 days`
+    + (rec.calls.wrong_direction ? ` (${rec.calls.wrong_direction} went the wrong way)` : '')];
+  if (rec.recent) parts.push(`last 90 days ${rec.recent.right} of ${rec.recent.n}`);
+  let text = parts.join('; ') + '.';
+  if (rec.neutralMovedPct != null) {
+    text += ` After a neutral signal the price still moved more than ₹${rec.threshold} within 7 days ${rec.neutralMovedPct}% of the time.`;
+  }
+  return text;
+}

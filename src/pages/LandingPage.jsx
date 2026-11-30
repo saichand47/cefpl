@@ -3,7 +3,8 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ChevronRight, ArrowRight } from 'lucide-react';
 import { modulesData } from '../data/modules';
-import { useHorizonCaution } from '../lib/useScorecard';
+import { useHorizonCaution, useScorecard } from '../lib/useScorecard';
+import { signalRecord, signalRecordText } from '../data/forecastReliability';
 import { EGGSIGHT_READ_BASE } from '../lib/eggsightApi';
 
 const MotionDiv = motion.div;
@@ -17,7 +18,7 @@ const deltaColor = (n) => (n > 0 ? 'text-positive-strong' : n < 0 ? 'text-negati
 const SIGNAL_PILL = {
   bullish: { label: 'Bullish', cls: 'bg-accent/10 text-positive-strong' },
   bearish: { label: 'Bearish', cls: 'bg-negative/10 text-negative' },
-  neutral: { label: 'Neutral', cls: 'bg-neutral-100 text-text-muted' },
+  neutral: { label: 'No strong call', cls: 'bg-neutral-100 text-text-muted' },
 };
 
 /* ── Live instrument card: ink history + dashed green forecast continuation ── */
@@ -25,6 +26,7 @@ function InstrumentCard() {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
   const caution = useHorizonCaution();
+  const sigText = signalRecordText(signalRecord(useScorecard()));
 
   useEffect(() => {
     fetch(`${API_BASE}/forecast`)
@@ -120,7 +122,7 @@ function InstrumentCard() {
               {deltaPct != null && ` (${Math.abs(deltaPct).toFixed(1)}%)`}
             </span>
           )}
-          <span className={`micro-label rounded-pill px-2.5 py-1 text-[9.5px] ${pill.cls}`}>{pill.label}</span>
+          <span className={`micro-label rounded-pill px-2.5 py-1 text-[9.5px] ${pill.cls}`} title={sigText || undefined}>{pill.label}</span>
         </div>
 
         {chart && (

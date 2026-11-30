@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, CircleAlert, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useHorizonCaution, useScorecard } from '../lib/useScorecard';
-import { currentMethodRecord, sealedRecord } from '../data/forecastReliability';
+import { currentMethodRecord, sealedRecord, signalRecord, signalRecordText } from '../data/forecastReliability';
 import { EGGSIGHT_READ_BASE } from '../lib/eggsightApi';
 
 // Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
@@ -17,7 +17,7 @@ function formatPrice(value) {
 
 const SIGNALS = [
   { key: 'bearish', label: 'Bearish', dot: 'bg-negative' },
-  { key: 'neutral', label: 'Neutral', dot: 'bg-text-muted' },
+  { key: 'neutral', label: 'No strong call', dot: 'bg-text-muted' },
   { key: 'bullish', label: 'Bullish', dot: 'bg-positive' },
 ];
 
@@ -27,7 +27,7 @@ function signalMeta(signal) {
       label: 'Bullish',
       tint: 'border-emerald-200 bg-emerald-50/60',
       text: 'text-positive-strong',
-      explain: 'Model expects prices to rise over the next 7–14 days. Sellers may benefit from holding stock.',
+      explain: 'The direction model calls a rise of more than ₹10 (per 100 eggs) over the next 7–14 days.',
     };
   }
   if (signal === 'bearish') {
@@ -35,14 +35,14 @@ function signalMeta(signal) {
       label: 'Bearish',
       tint: 'border-red-200 bg-red-50/60',
       text: 'text-negative',
-      explain: 'Model expects prices to fall over the next 7–14 days. Consider selling sooner rather than later.',
+      explain: 'The direction model calls a fall of more than ₹10 (per 100 eggs) over the next 7–14 days.',
     };
   }
   return {
-    label: 'Neutral',
+    label: 'No strong call',
     tint: 'border-border bg-neutral-100/60',
     text: 'text-text-secondary',
-    explain: 'No clear direction — recent volatility is high, so the model stays close to today\'s price.',
+    explain: 'No strong call from the direction model. That does not mean the price will hold: see the 7- and 14-day forecasts for the expected price.',
   };
 }
 
@@ -560,6 +560,9 @@ export default function ForecastPage() {
                 })}
               </div>
               {forecast && <p className="mt-2.5 text-[12px] leading-relaxed text-text-secondary">{signal.explain}</p>}
+              {forecast && signalRecordText(signalRecord(scorecard)) && (
+                <p className="mt-2 text-[11px] leading-relaxed text-text-muted">{signalRecordText(signalRecord(scorecard))}</p>
+              )}
             </div>
           </div>
 
