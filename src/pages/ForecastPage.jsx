@@ -17,7 +17,7 @@ function formatPrice(value) {
 
 const SIGNALS = [
   { key: 'bearish', label: 'Bearish', dot: 'bg-negative' },
-  { key: 'neutral', label: 'No strong call', dot: 'bg-text-muted' },
+  { key: 'neutral', label: 'No call', dot: 'bg-text-muted' },
   { key: 'bullish', label: 'Bullish', dot: 'bg-positive' },
 ];
 
@@ -548,7 +548,7 @@ export default function ForecastPage() {
               <p className={`text-display mt-2 text-[22px] font-bold leading-tight ${forecast ? signal.text : 'text-text-muted'}`}>
                 {forecast ? signal.label : '--'}
               </p>
-              <div className="mt-2.5 flex items-center gap-3">
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                 {SIGNALS.map((s) => {
                   const active = forecast?.signal === s.key;
                   return (
