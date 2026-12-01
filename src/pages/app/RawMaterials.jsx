@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Plus, Trash2, TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
+import BuyingWatch from './BuyingWatch';
 
 const MATERIALS = [
   { id: 'soybean_meal', label: 'Soybean Meal', color: '#1b1915' },
@@ -53,8 +54,8 @@ export default function RawMaterials() {
   const [error, setError] = useState('');
 
   const load = () =>
-    supabase.from('raw_material_prices').select('*').order('recorded_on', { ascending: true }).limit(1000)
-      .then(({ data }) => setRows(data || []));
+    supabase.from('raw_material_prices').select('*').order('recorded_on', { ascending: false }).limit(1000)
+      .then(({ data }) => setRows([...(data || [])].reverse()));          // newest 1000, oldest first
   useEffect(() => { load(); }, []);
 
   const byMaterial = useMemo(() => {
@@ -92,9 +93,19 @@ export default function RawMaterials() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div>
-        <h1 className="text-xl font-bold">Raw Materials</h1>
+        <h1 className="text-xl font-bold">Feed Costs</h1>
         <p className="text-[13px] text-text-muted">
-          Soybean meal & maize quotes (₹/kg) from traders and mandis. Projection is a 30-entry linear trend — a guide, not a model forecast.
+          Market prices for what CEFPL buys, updated automatically from FeedSight, and your own trader quotes.
+        </p>
+      </div>
+
+      <BuyingWatch />
+
+      <div>
+        <h2 className="text-[15px] font-bold">Your trader quotes</h2>
+        <p className="text-[12.5px] text-text-muted">
+          Soymeal and maize quotes (₹/kg) you log from traders. The projection is a straight-line trend through the last
+          30 quotes: a guide, not a model forecast.
         </p>
       </div>
 
@@ -179,7 +190,8 @@ export default function RawMaterials() {
       {/* Entries table */}
       <div className="rounded-panel border border-line bg-white">
         <h2 className="border-b border-line px-4 py-3 text-[14px] font-bold">Recent entries</h2>
-        <table className="w-full text-[13.5px]">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-[13.5px]">
           <thead>
             <tr className="micro-label border-b border-line text-left text-[10px] text-text-muted">
               <th className="px-4 py-2 font-semibold">Date</th>
@@ -214,6 +226,7 @@ export default function RawMaterials() {
             )}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );

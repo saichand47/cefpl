@@ -119,7 +119,7 @@ function PriceHistoryChart({ apiBase }) {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-display text-xl font-bold text-text-main">Price History</h2>
-          <p className="mt-1 text-sm text-text-muted">Hyderabad daily cleaned series · ₹ per 100 eggs</p>
+          <p className="mt-1 text-sm text-text-muted">Hyderabad NECC rate · ₹ per 100 eggs</p>
         </div>
         <div className="flex rounded-card border border-border bg-white">
           {HISTORY_RANGES.map((r) => (
@@ -174,7 +174,10 @@ function PriceHistoryChart({ apiBase }) {
   );
 }
 
-function ForecastReasoning({ forecast, apiBase }) {
+/* Market context: facts from the price data only (review 2026-12-01). These bullets used to
+   claim what "the model" does with momentum, volatility or premiums; none of that was checked
+   against the model (v4) or the data, so only the measured facts remain. */
+function MarketContext({ forecast, apiBase }) {
   const [context, setContext] = useState(null);
 
   useEffect(() => {
@@ -190,84 +193,52 @@ function ForecastReasoning({ forecast, apiBase }) {
 
   const { change, volatility, yoy, top_movers_7d, national_avg } = context;
   const price = forecast.current_price;
-
-  // Build reasoning bullets from live data
+  const rs = (v) => `₹${Math.abs(Number(v)).toFixed(0)}`;
   const bullets = [];
 
-  // 1. Recent momentum
+  // 1. The last week
   if (change?.d7 != null) {
-    const dir = change.d7 > 0 ? 'risen' : 'fallen';
-    const pct = ((change.d7 / (price - change.d7)) * 100).toFixed(1);
-    bullets.push(
-      `Hyderabad prices have ${dir} ₹${Math.abs(change.d7)} over 7 days (${change.d7 > 0 ? '+' : ''}${pct}%). ` +
-      (Math.abs(change.d7) > 30
-        ? 'This rapid move often triggers a short-term correction in the model\'s 7- and 14-day outlook.'
-        : 'The model weighs recent momentum heavily for the 1-day prediction.')
-    );
+    const d7 = Number(change.d7);
+    const pct = price - d7 ? Math.abs((d7 / (price - d7)) * 100).toFixed(1) : null;
+    bullets.push(d7 === 0
+      ? `Hyderabad's rate is unchanged from a week ago (₹${price}).`
+      : `Hyderabad's rate has ${d7 > 0 ? 'risen' : 'fallen'} ${rs(d7)} over 7 days${pct != null ? ` (${d7 > 0 ? '+' : '−'}${pct}%)` : ''}.`);
   }
 
-  // 2. Volatility regime
-  if (volatility?.last30 != null && volatility?.prev30 != null) {
-    const ratio = (volatility.last30 / volatility.prev30).toFixed(1);
-    if (volatility.last30 > volatility.prev30 * 1.5) {
-      bullets.push(
-        `Market volatility has jumped ${ratio}x (₹${volatility.last30.toFixed(0)} vs ₹${volatility.prev30.toFixed(0)} prior month). ` +
-        'Higher uncertainty widens the model\'s confidence bands and biases longer forecasts toward the mean.'
-      );
-    } else {
-      bullets.push(
-        `Volatility is stable at ₹${volatility.last30.toFixed(0)}, giving the model stronger confidence in its directional calls.`
-      );
-    }
+  // 2. How much prices varied
+  if (volatility?.last30 != null) {
+    bullets.push(`Over the last 30 days the rate varied by ±₹${volatility.last30.toFixed(0)} (standard deviation)`
+      + (volatility.prev30 != null ? `, against ±₹${volatility.prev30.toFixed(0)} in the 30 days before.` : '.'));
   }
 
-  // 3. Cross-zone signals (top movers)
+  // 3. Other zones
   if (top_movers_7d?.length >= 2) {
-    const topTwo = top_movers_7d.slice(0, 2);
-    const allUp = topTwo.every((z) => z.change_7d > 0);
-    const allDown = topTwo.every((z) => z.change_7d < 0);
-    bullets.push(
-      `Cross-zone leaders: ${topTwo.map((z) => `${z.zone} ${z.change_7d >= 0 ? '+' : ''}₹${z.change_7d}`).join(', ')}. ` +
-      (allUp
-        ? 'A broad national rally supports the model\'s near-term direction but also signals potential overextension.'
-        : allDown
-          ? 'Weakness across zones reinforces the model\'s bearish lean.'
-          : 'Mixed signals across zones add uncertainty to the outlook.')
-    );
+    const top = top_movers_7d.slice(0, 3);
+    bullets.push(`Largest 7-day moves among NECC zones: ${top.map((z) => `${z.zone} ${z.change_7d >= 0 ? '+' : '−'}${rs(z.change_7d)}`).join(', ')}.`);
   }
 
-  // 4. National average comparison
+  // 4. Against the national average
   if (national_avg) {
     const diff = price - national_avg;
-    const pct = ((diff / national_avg) * 100).toFixed(1);
-    if (Math.abs(diff) > 10) {
-      bullets.push(
-        `Hyderabad at ₹${price} is ${diff > 0 ? `₹${diff.toFixed(0)} above` : `₹${Math.abs(diff).toFixed(0)} below`} the national average (₹${national_avg}), a ${Math.abs(pct)}% ${diff > 0 ? 'premium' : 'discount'}. ` +
-        (diff > 20
-          ? 'Historically, premiums this wide tend to narrow over 7–14 days.'
-          : diff < -20
-            ? 'Discounts this wide tend to close as arbitrage kicks in.'
-            : '')
-      );
-    }
+    bullets.push(Math.abs(diff) < 1
+      ? `Hyderabad is at the national average of NECC zones (₹${national_avg}).`
+      : `Hyderabad (₹${price}) is ${rs(diff)} ${diff > 0 ? 'above' : 'below'} the national average of NECC zones (₹${national_avg}).`);
   }
 
-  // 5. Year-over-year context
-  if (yoy?.price_last_year && yoy?.premium_vs_last_year) {
+  // 5. A year ago
+  if (yoy?.price_last_year && yoy?.premium_vs_last_year != null) {
     const diff = Number(yoy.premium_vs_last_year);
     const pct = Math.abs((diff / yoy.price_last_year) * 100).toFixed(0);
-    bullets.push(
-      `Compared to this date last year (₹${yoy.price_last_year}), current prices are ` +
-      `₹${Math.abs(diff).toFixed(0)} ${diff > 0 ? 'higher' : 'lower'} (${diff > 0 ? '+' : '−'}${pct}%). ` +
-      'The model factors in seasonal patterns from prior years when projecting the 14-day trend.'
-    );
+    bullets.push(diff === 0
+      ? `The rate equals this date last year (₹${yoy.price_last_year}).`
+      : `A year ago the rate was ₹${yoy.price_last_year}; today's is ${rs(diff)} ${diff > 0 ? 'higher' : 'lower'} (${diff > 0 ? '+' : '−'}${pct}%).`);
   }
 
   if (!bullets.length) return null;
 
   return (
     <div className="rounded-card border border-border bg-white px-6 py-5 shadow-airtable">
-      <p className="micro-label text-[11px] text-text-muted">Model reasoning</p>
+      <p className="micro-label text-[11px] text-text-muted">Market context</p>
       <ol className="mt-4 space-y-3.5">
         {bullets.map((text, i) => (
           <li key={i} className="flex gap-4">
@@ -278,6 +249,10 @@ function ForecastReasoning({ forecast, apiBase }) {
           </li>
         ))}
       </ol>
+      <p className="mt-4 text-[11px] leading-relaxed text-text-muted">
+        Facts from NECC&rsquo;s published rates. The forecast does not use them one by one: it is a single model trained on
+        every NECC zone&rsquo;s price history since 2009, with the festival and fasting calendar.
+      </p>
     </div>
   );
 }
@@ -436,14 +411,13 @@ function ErrorState({ onRetry }) {
       >
         Retry now
       </button>
-      <p className="num mt-4 text-[10px] text-text-muted">SOURCE: API.CEFPL.IN · UPDATED 2× DAILY</p>
+      <p className="num mt-4 text-[10px] text-text-muted">SOURCE: API.CEFPL.IN · UPDATED TWICE A DAY</p>
     </div>
   );
 }
 
 export default function ForecastPage() {
   const [forecast, setForecast] = useState(null);
-  const [accuracy, setAccuracy] = useState(null);
   const scorecard = useScorecard();
   const caution = useHorizonCaution();
   // typical error of the method served now (see currentMethodRecord)
@@ -485,11 +459,6 @@ export default function ForecastPage() {
       .finally(() => {
         if (active) setLoading(false);
       });
-
-    fetch(`${API_BASE}/accuracy`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (active) setAccuracy(d); })
-      .catch(() => {});
 
     return () => {
       active = false;
@@ -536,7 +505,7 @@ export default function ForecastPage() {
                 Refresh
               </button>
               <p className="num text-[10.5px] text-text-muted">
-                SOURCE: NECC{forecast?.date ? ` · UPDATED ${forecast.date} 06:00/14:00 IST` : ' · UPDATED 2× DAILY'}
+                SOURCE: NECC{forecast?.date ? ` · RATES AS OF ${new Date(forecast.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).toUpperCase()}` : ''}
               </p>
             </div>
           </div>
@@ -550,9 +519,9 @@ export default function ForecastPage() {
           {/* KPI row: forecasts with signed change, ±₹ typical error, and the signal card */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <KpiCard label="Current Price" price={forecast?.current_price} change={null} mae={null} />
-            <KpiCard label="1-Day Forecast" price={forecast?.forecast?.['1_day']?.price} change={forecast?.forecast?.['1_day']?.change} mae={rec['1d']?.mae ?? (scorecard ? null : accuracy?.mae_1d)} baselineMae={rec['1d']?.no_change_mae} noRecord={!!scorecard && !rec['1d']} sealed={sealedRecord(scorecard, '1d')} caution={caution['1d']} />
-            <KpiCard label="7-Day Forecast" price={forecast?.forecast?.['7_day']?.price} change={forecast?.forecast?.['7_day']?.change} mae={rec['7d']?.mae ?? (scorecard ? null : accuracy?.mae_7d)} baselineMae={rec['7d']?.no_change_mae} noRecord={!!scorecard && !rec['7d']} sealed={sealedRecord(scorecard, '7d')} caution={caution['7d']} />
-            <KpiCard label="14-Day Forecast" price={forecast?.forecast?.['14_day']?.price} change={forecast?.forecast?.['14_day']?.change} mae={rec['14d']?.mae ?? (scorecard ? null : accuracy?.mae_14d)} baselineMae={rec['14d']?.no_change_mae} noRecord={!!scorecard && !rec['14d']} sealed={sealedRecord(scorecard, '14d')} caution={caution['14d']} />
+            <KpiCard label="1-Day Forecast" price={forecast?.forecast?.['1_day']?.price} change={forecast?.forecast?.['1_day']?.change} mae={rec['1d']?.mae ?? null} baselineMae={rec['1d']?.no_change_mae} noRecord={!!scorecard && !rec['1d']} sealed={sealedRecord(scorecard, '1d')} caution={caution['1d']} />
+            <KpiCard label="7-Day Forecast" price={forecast?.forecast?.['7_day']?.price} change={forecast?.forecast?.['7_day']?.change} mae={rec['7d']?.mae ?? null} baselineMae={rec['7d']?.no_change_mae} noRecord={!!scorecard && !rec['7d']} sealed={sealedRecord(scorecard, '7d')} caution={caution['7d']} />
+            <KpiCard label="14-Day Forecast" price={forecast?.forecast?.['14_day']?.price} change={forecast?.forecast?.['14_day']?.change} mae={rec['14d']?.mae ?? null} baselineMae={rec['14d']?.no_change_mae} noRecord={!!scorecard && !rec['14d']} sealed={sealedRecord(scorecard, '14d')} caution={caution['14d']} />
 
             {/* Signal card explains itself */}
             <div className={`rounded-card border p-5 ${signal.tint}`}>
@@ -578,7 +547,7 @@ export default function ForecastPage() {
             </div>
           </div>
 
-          <ForecastReasoning forecast={forecast} apiBase={API_BASE} />
+          <MarketContext forecast={forecast} apiBase={API_BASE} />
 
           <ScorecardPanel scorecard={scorecard} />
 

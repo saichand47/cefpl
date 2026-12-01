@@ -13,6 +13,7 @@ const API_BASE = EGGSIGHT_READ_BASE;
 
 const fmt = (n) => (n == null ? '--' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: 1 }));
 const sign = (n) => (n == null ? '--' : `${n >= 0 ? '+' : '−'}${Math.abs(Number(n)).toFixed(1)}`);
+const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 const deltaColor = (n) => (n > 0 ? 'text-positive-strong' : n < 0 ? 'text-negative' : 'text-text-muted');
 
 const SIGNAL_PILL = {
@@ -157,7 +158,7 @@ function InstrumentCard() {
         </div>
 
         <div className="num flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-border py-3 text-[10px] text-text-muted">
-          <span>SOURCE: NECC · UPD 06:00 / 14:00 IST</span>
+          <span>SOURCE: NECC{data.date ? ` · RATES AS OF ${fmtDay(data.date).toUpperCase()}` : ''}</span>
           <span>FORECASTS ARE INDICATIVE</span>
         </div>
       </div>
@@ -176,9 +177,9 @@ function InstrumentCard() {
 /* ── Trust strip: source, cadence, accuracy, access ─────────────────── */
 function TrustStrip() {
   const items = [
-    { label: 'Data source', value: 'Official NECC rates', desc: 'All 37 zones, straight from NECC declarations — no scraped estimates.' },
-    { label: 'Update cadence', value: 'Twice daily', desc: '06:00 and 14:00 IST, minutes after rates are declared.' },
-    { label: 'Coverage', value: '37 zones · since 2009', desc: 'Full NECC price history behind every forecast — nothing is hidden.' },
+    { label: 'Data source', value: 'Official NECC rates', desc: 'Every zone, from NECC’s own daily rate sheets, corrected whenever NECC revises a rate.' },
+    { label: 'Update cadence', value: 'Twice a day', desc: 'Usually by late morning and again in the evening (IST); each page shows the date of the rates it uses.' },
+    { label: 'Coverage', value: 'Every NECC zone · since 2009', desc: 'The forecast model is trained on every zone’s published rates since 2009.' },
     { label: 'Access', value: 'Built for CEFPL operations', desc: 'Portal access is restricted to authorized CEFPL team members.' },
   ];
   return (
@@ -278,7 +279,7 @@ export default function LandingPage() {
             </MotionDiv>
             <MotionDiv variants={heroItem}>
               <p className="text-body max-w-[470px] text-[17px] leading-relaxed text-text-muted">
-                EggSight pairs live NECC rates across 37 zones with machine-learning forecasts
+                EggSight pairs NECC rates for every zone with machine-learning forecasts
                 and feed-cost tracking — so Chatrapati Egg Farms decides on data, not instinct.
               </p>
             </MotionDiv>
@@ -300,9 +301,9 @@ export default function LandingPage() {
             </MotionDiv>
             <MotionDiv variants={heroItem}>
               <p className="num flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-text-muted">
-                <span>37 NECC zones</span>
+                <span>Every NECC zone</span>
                 <span className="text-border">·</span>
-                <span>Updated 06:00 &amp; 14:00 IST</span>
+                <span>Updated twice a day</span>
                 <span className="text-border">·</span>
                 <span>Price history since 2009</span>
               </p>

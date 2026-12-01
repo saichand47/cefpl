@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../supabaseClient';
 import { useHorizonCaution, useScorecard } from '../../lib/useScorecard';
-import { signalRecord, signalRecordText } from '../../data/forecastReliability';
+import { currentMethodRecord, sealedRecord, signalRecord, signalRecordText } from '../../data/forecastReliability';
 import { EGGSIGHT_READ_BASE } from '../../lib/eggsightApi';
+import { useFeedReference } from '../../lib/feedReference';
 
 // Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
 const API_BASE = EGGSIGHT_READ_BASE;
@@ -63,7 +64,7 @@ function Kpi({ label, value, suffix, delta, spark, animate, caution }) {
   const shown = animate && display != null ? display : value;
   const flash = useFlash(value);
   return (
-    <div className={`flex min-w-0 flex-1 items-center justify-between gap-2 border-r border-line px-4 py-2.5 last:border-r-0 ${flash}`} title={caution?.note}>
+    <div className={`flex min-w-[150px] flex-1 basis-[45%] items-center justify-between gap-2 border-b border-r border-line px-4 py-2.5 last:border-r-0 md:basis-0 md:border-b-0 ${flash}`} title={caution?.note}>
       <div className="min-w-0">
         <p className="micro-label truncate text-[9.5px] text-text-muted">
           {label}
@@ -164,8 +165,30 @@ function ForecastChart({ history, full, range }) {
   );
 }
 
+const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/* Accuracy of what is served NOW, from the live scorecard (review 2026-12-01: this line used
+   the legacy accuracy log, whose 7-day figure came from 12 of 159 forecasts and was never
+   compared with "no change"). */
+function AccuracyLine({ scorecard }) {
+  if (!scorecard) return <span>Loading the live scorecard…</span>;
+  return [['1d', '1-day'], ['7d', '7-day'], ['14d', '14-day']].map(([h, label]) => {
+    const live = currentMethodRecord(scorecard, h);
+    const st = live ? null : sealedRecord(scorecard, h);
+    const r = live || st;
+    return (
+      <span key={h} title={live ? `${live.n} scored forecasts, ${live.window}` : st ? 'sealed test, Jan 2025 – Nov 2026 (data the model never saw)' : undefined}>
+        {label}{' '}
+        {r ? <><b className="num font-semibold text-text-secondary">±₹{Number(r.mae).toFixed(1)}</b> vs no change ±₹{Number(r.no_change_mae).toFixed(1)}{st ? ' (sealed test)' : ''}</>
+          : 'no track record yet'}
+      </span>
+    );
+  });
+}
+
 /* ── Right column: feed costs / volatility / analyst insight ─────── */
 function FeedCostsPanel() {
+  const feed = useFeedReference();
   const [mats, setMats] = useState(null);
   useEffect(() => {
     let active = true;
@@ -175,43 +198,51 @@ function FeedCostsPanel() {
     return () => { active = false; };
   }, []);
 
-  const rows = useMemo(() => {
-    if (!mats) return null;
+  const quotes = useMemo(() => {
+    if (!mats) return [];
     return [
-      { id: 'soybean_meal', label: 'Soybean meal (DOC)' },
+      { id: 'soybean_meal', label: 'Soymeal' },
       { id: 'maize', label: 'Maize' },
     ].map(({ id, label }) => {
-      const entries = mats.filter((m) => m.material === id);
-      const latest = entries[0], prev = entries[1];
-      const delta = latest && prev ? Number(latest.price_per_kg) - Number(prev.price_per_kg) : null;
-      return { label, price: latest ? Number(latest.price_per_kg) : null, delta };
-    }).filter((r) => r.price != null);
+      const latest = mats.find((m) => m.material === id);
+      return latest ? { label, price: Number(latest.price_per_kg), date: latest.recorded_on } : null;
+    }).filter(Boolean);
   }, [mats]);
+
+  const refRows = feed ? [
+    feed.maize && { label: 'Maize · buying-state mandis', price: feed.maize.rsKg, chg: feed.maize.change4wPct },
+    feed.soymeal && { label: `Soymeal · Indore${feed.soymeal.estimate ? ' (estimate)' : ''}`, price: feed.soymeal.rsKg, chg: feed.soymeal.change4wPct },
+  ].filter(Boolean) : null;
+  const week = feed?.maize?.week || feed?.soymeal?.week;
 
   return (
     <div className="rounded-panel border border-line bg-white">
       <div className="flex items-baseline justify-between border-b border-line px-4 py-2">
         <h3 className="text-[13px] font-bold">Feed costs</h3>
-        <span className="micro-label text-[9px] text-text-muted">Solapur mandi</span>
+        <span className="micro-label text-[9px] text-text-muted">FeedSight{week ? ` · week of ${new Date(week).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</span>
       </div>
       <div className="px-4 py-1">
-        {rows == null ? (
+        {refRows == null ? (
           <div className="my-2 h-10 animate-pulse rounded bg-neutral-100" />
-        ) : rows.length ? rows.map((r) => (
+        ) : refRows.map((r) => (
           <div key={r.label} className="flex items-center justify-between border-b border-line/60 py-2 last:border-0">
             <span className="text-[12.5px] text-text-secondary">{r.label}</span>
             <span className="num text-[12.5px] font-semibold">
               ₹{r.price.toFixed(1)}/kg
-              {r.delta != null && r.delta !== 0 && (
-                <span className={`ml-1.5 ${r.delta > 0 ? 'text-negative' : 'text-positive'}`}>
-                  {r.delta > 0 ? '▲' : '▼'}{Math.abs(r.delta).toFixed(1)}
+              {r.chg != null && Math.abs(r.chg) >= 0.05 && (
+                <span className={`ml-1.5 ${r.chg > 0 ? 'text-negative' : 'text-positive'}`} title="change over 4 weeks; rising is red, since CEFPL buys">
+                  {r.chg > 0 ? '▲' : '▼'}{Math.abs(r.chg).toFixed(1)}%
                 </span>
               )}
             </span>
           </div>
-        )) : (
-          <p className="py-3 text-[12px] text-text-muted">No quotes yet — add them under Feed Costs.</p>
-        )}
+        ))}
+        {quotes.map((q) => (
+          <div key={q.label} className="flex items-center justify-between border-b border-line/60 py-2 last:border-0">
+            <span className="text-[12.5px] text-text-secondary">Your quote · {q.label}</span>
+            <span className="num text-[12.5px] font-semibold">₹{q.price.toFixed(1)}/kg <span className="font-normal text-text-muted">{q.date}</span></span>
+          </div>
+        ))}
       </div>
       <NavLink to="/app/raw-materials" className="block border-t border-line px-4 py-2 text-[12px] font-semibold text-accent hover:text-accent-hover">
         Open Feed Costs →
@@ -241,8 +272,8 @@ function VolatilityPanel({ context }) {
           )}
         </div>
         <p className="mt-2 text-[11.5px] leading-relaxed text-text-muted">
-          Daily swings averaged ₹{vol.last30.toFixed(1)}{vol.prev30 ? ` vs ₹${vol.prev30.toFixed(1)} last month` : ''}.
-          {elevated ? ' Wider swings widen the 7- and 14-day confidence bands.' : ' Stable swings keep the confidence bands tight.'}
+          Hyderabad&rsquo;s rate varied by ±₹{vol.last30.toFixed(1)} over the last 30 days
+          {vol.prev30 ? ` (±₹${vol.prev30.toFixed(1)} in the 30 days before)` : ''}: the standard deviation of daily rates.
         </p>
       </div>
     </div>
@@ -254,9 +285,12 @@ function AnalystInsightPanel({ context, signal }) {
     if (!context?.change) return null;
     const d7 = context.change.d7;
     if (d7 == null) return null;
-    const dir = d7 > 0 ? 'gain' : 'decline';
-    const sig = signal ? `The model holds a ${signal} 7-day view.` : '';
-    return `Hyderabad's ₹${Math.abs(d7)} weekly ${dir} comes with ${context.national_avg ? `the zone trading near the national average (₹${context.national_avg})` : 'mixed cross-zone signals'}. ${sig}`;
+    const week = d7 === 0 ? 'Hyderabad is unchanged on the week' : `Hyderabad is ${d7 > 0 ? 'up' : 'down'} ₹${Math.abs(d7)} on the week`;
+    const gap = context.national_avg && context.price != null ? context.price - context.national_avg : null;
+    const vsNat = gap == null ? '' : Math.abs(gap) < 1 ? ', at the national average'
+      : `, ₹${Math.abs(gap).toFixed(0)} ${gap > 0 ? 'above' : 'below'} the national average (₹${context.national_avg})`;
+    const sig = signal ? ` 7-day signal: ${signal === 'neutral' ? 'no strong call' : signal}.` : '';
+    return `${week}${vsNat}.${sig}`;
   }, [context, signal]);
 
   if (!insight) return null;
@@ -284,7 +318,6 @@ export default function MarketDashboard() {
   const [full, setFull] = useState(null);
   const sigRec = signalRecord(scorecard, full?.signal_method ?? null);
   const [latest, setLatest] = useState(null);
-  const [accuracy, setAccuracy] = useState(null);
   const [history, setHistory] = useState(null);
   const [context, setContext] = useState(null);
   const [zoneList, setZoneList] = useState([]);
@@ -300,7 +333,6 @@ export default function MarketDashboard() {
   useEffect(() => {
     fetch(`${API_BASE}/forecast/full`).then((r) => r.json()).then(setFull).catch(() => {});
     fetch(`${API_BASE}/latest`).then((r) => r.json()).then(setLatest).catch(() => {});
-    fetch(`${API_BASE}/accuracy`).then((r) => r.json()).then(setAccuracy).catch(() => {});
     fetch(`${API_BASE}/history/Hyderabad?days=400`).then((r) => r.json()).then((d) => setHistory(d.data)).catch(() => {});
     fetch(`${API_BASE}/analyst/context`).then((r) => r.json()).then(setContext).catch(() => {});
     fetch(`${API_BASE}/zones`).then((r) => r.json()).then((d) => setZoneList(d.zones || [])).catch(() => {});
@@ -342,14 +374,14 @@ export default function MarketDashboard() {
   return (
     <div className="mx-auto max-w-[1200px] space-y-4">
       {/* KPI strip */}
-      <div className="flex divide-line rounded-panel border border-line bg-white">
+      <div className="flex flex-wrap divide-line rounded-panel border border-line bg-white">
         {full ? (
           <>
             <Kpi label="NECC Hyderabad" value={full.current_price} delta={latest?.zones?.find((z) => z.zone === 'Hyderabad')?.change_1d} spark={spark} animate />
             <Kpi label="1-Day Forecast" value={full.forecast_1d?.predicted_price} delta={full.forecast_1d?.predicted_change} animate caution={caution['1d']} />
             <Kpi label="7-Day Forecast" value={full.forecast_7d?.predicted_price} delta={full.forecast_7d?.predicted_change} animate caution={caution['7d']} />
             <Kpi label="14-Day Forecast" value={full.forecast_14d?.predicted_price} delta={full.forecast_14d?.predicted_change} animate caution={caution['14d']} />
-            <div className="flex flex-1 items-center justify-between px-4 py-2.5" title={signalRecordText(sigRec) || undefined}>
+            <div className="flex min-w-[150px] flex-1 basis-[45%] items-center justify-between px-4 py-2.5 md:basis-0" title={signalRecordText(sigRec) || undefined}>
               <div>
                 <p className="micro-label text-[9.5px] text-text-muted">Signal</p>
                 <p className={`num text-[17px] font-semibold uppercase leading-tight ${full.signal === 'bullish' ? 'text-positive' : full.signal === 'bearish' ? 'text-negative' : 'text-text-muted'}`}>
@@ -400,10 +432,8 @@ export default function MarketDashboard() {
             />
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line px-4 py-1.5 text-[11px] text-text-muted">
-            {accuracy?.mape_1d != null
-              ? <><span>1D MAPE <b className="num font-semibold text-text-secondary">{accuracy.mape_1d}%</b></span><span>1D MAE <b className="num font-semibold text-text-secondary">₹{accuracy.mae_1d}</b></span>{accuracy.mape_7d != null && <span>7D MAPE <b className="num font-semibold text-text-secondary">{accuracy.mape_7d}%</b></span>}<span>{accuracy.total_forecasts_evaluated} forecasts evaluated</span></>
-              : <span>Model accuracy appears after forecasts are evaluated against actuals.</span>}
-            <span className="num ml-auto text-[10px]">SOURCE: NECC · UPD 06:00 IST</span>
+            <AccuracyLine scorecard={scorecard} />
+            <span className="num ml-auto text-[10px]">SOURCE: NECC{full?.forecast_date ? ` · RATES AS OF ${fmtDay(full.forecast_date).toUpperCase()}` : ''}</span>
           </div>
         </div>
 
@@ -449,7 +479,7 @@ export default function MarketDashboard() {
       </div>
 
       <p className="pb-2 text-[11px] text-text-muted">
-        Forecasts are statistical estimates — not trading advice. Typical error (±₹) is the trailing-30-day MAE per horizon.
+        Forecasts are statistical estimates, not trading advice. Errors (±₹) are mean absolute errors from the live scorecard (last 90 days of the method served now), or from the sealed test while a new method builds its record.
       </p>
     </div>
   );

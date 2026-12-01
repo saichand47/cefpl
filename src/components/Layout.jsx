@@ -56,7 +56,7 @@ function UtilityBar() {
             {items.map((z) => entry({ ...z, zone: `${z.zone} ` }))}
           </div>
         ) : (
-          <span className="px-5 text-text-muted">UPDATED 2× DAILY · 06:00 / 14:00 IST</span>
+          <span className="px-5 text-text-muted">NECC RATES · UPDATED TWICE A DAY</span>
         )}
       </div>
       <Link to="/forecast" className="z-10 hidden shrink-0 items-center border-l border-border bg-bg-alt pl-4 pr-5 text-[11.5px] font-semibold text-accent hover:text-accent-hover sm:flex">
@@ -335,7 +335,7 @@ export default function Layout({
           <div>
             <p className="micro-label mb-3 text-[11px] text-white/45">Data</p>
             <ul className="space-y-2 text-[14px] font-medium text-white/65">
-              <li>NECC zone rates · 37 zones</li>
+              <li>NECC rates for every zone</li>
               <li>Feed spot prices · Solapur mandi</li>
               <li>Weather · Open-Meteo</li>
             </ul>

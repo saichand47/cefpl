@@ -101,7 +101,7 @@ export default function MarketAnalyst() {
                 <>
                   <p className="micro-label mt-2.5 text-[10px] text-positive-strong">Analysis</p>
                   <div className="mt-1 whitespace-pre-wrap text-[13.5px] leading-relaxed text-text-secondary">{e.a}</div>
-                  <p className="num mt-2 text-[9.5px] text-text-muted">SOURCES: NECC RATES · MODEL FORECAST 06:00 IST · FEED SPOT PRICES</p>
+                  <p className="num mt-2 text-[9.5px] text-text-muted">SOURCES: NECC RATES (EVERY ZONE) · EGGSIGHT FORECAST</p>
                 </>
               )}
             </div>

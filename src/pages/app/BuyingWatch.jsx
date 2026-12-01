@@ -4,8 +4,8 @@ import { supabase } from '../../supabaseClient';
 /* What CEFPL buys: soymeal (Indore) and maize in its buying states.
    - feedsight_soymeal_estimate: SOPA's real Indore ex-factory quote where SOPA published one
      (its meal table stopped on 2026-07-31), else a crush-implied estimate from Madhya Pradesh
-     soybean mandi prices and SOPA's soy-oil rate (FeedSight config/soymeal_crush.json; tracked
-     real meal within ~3% over Dec 2025 – Jul 2026).
+     soybean mandi prices and SOPA's soy-oil rate (FeedSight config/soymeal_crush.json; out of
+     sample on 2023 - Jul 2026: level MAPE 5.4%, 4-week change correlation 0.92).
    - feedsight_maize_region_weekly: weekly median maize price per buying state (last 26 weeks).
    Prices, not forecasts. */
 
@@ -100,8 +100,9 @@ export default function BuyingWatch() {
                 <>
                   <b className="text-text-secondary">Estimate.</b> SOPA stopped publishing soymeal rates after{' '}
                   {mealView.lastQuoted ? fmtWeek(mealView.lastQuoted.week_start) : 'July 2026'}; since then this is
-                  derived from Madhya Pradesh soybean mandi prices and SOPA&apos;s soy-oil rate (dashed line). Over
-                  Dec 2025 – Jul 2026 the estimate was within about 3% of SOPA&apos;s quotes.
+                  derived from Madhya Pradesh soybean mandi prices and SOPA&apos;s soy-oil rate (dashed line). Tested on
+                  2023 – Jul 2026 quotes it was not fitted on, it was off by about 5% on average; its 4-week moves
+                  followed SOPA&apos;s closely (correlation 0.92).
                 </>
               ) : 'SOPA quoted price.'}
             </p>

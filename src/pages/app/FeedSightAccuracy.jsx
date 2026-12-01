@@ -102,7 +102,7 @@ export default function FeedSightAccuracy() {
       {/* rolling 4w/12w */}
       <div className="rounded-panel border border-line bg-white">
         <div className="border-b border-line px-4 py-2 text-[13px] font-bold">Rolling accuracy — model vs naive</div>
-        <table className="w-full text-[12.5px]">
+        <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-[12.5px]">
           <thead><tr className="border-b border-line micro-label text-left text-[9.5px] text-text-muted">
             <th className="px-3 py-1.5">Window</th><th className="px-3 py-1.5">Horizon</th>
             <th className="px-3 py-1.5 text-right">Model MAE</th><th className="px-3 py-1.5 text-right">Naive MAE</th>
@@ -122,13 +122,13 @@ export default function FeedSightAccuracy() {
             ))}
             {!loading && !(rolling || []).length && <tr><td colSpan="7" className="px-3 py-4 text-text-muted">No outcomes scored yet — run <code>score_outcomes.py</code>.</td></tr>}
           </tbody>
-        </table>
+        </table></div>
       </div>
 
       {/* by crop x horizon (all-time) */}
       <div className="rounded-panel border border-line bg-white">
         <div className="border-b border-line px-4 py-2 text-[13px] font-bold">By crop &amp; horizon</div>
-        <table className="w-full text-[12.5px]">
+        <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-[12.5px]">
           <thead><tr className="border-b border-line micro-label text-left text-[9.5px] text-text-muted">
             <th className="px-3 py-1.5">Crop</th><th className="px-3 py-1.5">Horizon</th>
             <th className="px-3 py-1.5 text-right">Model MAE</th><th className="px-3 py-1.5 text-right">Naive MAE</th>
@@ -147,7 +147,7 @@ export default function FeedSightAccuracy() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
 
       {/* by state + markets (12w), filterable */}

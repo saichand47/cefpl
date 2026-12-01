@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, Navigate, Link, useNavigate } from 'react-router-dom';
-import { LogOut, Command } from 'lucide-react';
+import { LogOut, Command, Menu, X } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 import { EGGSIGHT_READ_BASE } from '../../lib/eggsightApi';
+import { useFeedReference } from '../../lib/feedReference';
 
 // Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
 const API_BASE = EGGSIGHT_READ_BASE;
@@ -22,15 +23,16 @@ function useProfile(user) {
 /* ── Market Pulse ribbon: dark ink strip, mono ticker crawl, LIVE ping ── */
 function MarketPulse() {
   const [items, setItems] = useState(null);
+  const [asOf, setAsOf] = useState(null);
+  const feed = useFeedReference();
   useEffect(() => {
     let active = true;
     Promise.all([
       fetch(`${API_BASE}/forecast/full`).then((r) => r.json()).catch(() => null),
       fetch(`${API_BASE}/latest`).then((r) => r.json()).catch(() => null),
-      supabase.from('raw_material_prices').select('material, price_per_kg, recorded_on')
-        .order('recorded_on', { ascending: false }).limit(20).then(({ data }) => data || []),
-    ]).then(([fc, latest, mats]) => {
+    ]).then(([fc, latest]) => {
       if (!active) return;
+      if (fc?.forecast_date) setAsOf(fc.forecast_date);
       const out = [];
       const arrow = (v) => (v > 0 ? { a: '▲', c: 'text-positive' } : v < 0 ? { a: '▼', c: 'text-negative' } : { a: '—', c: 'text-text-muted' });
       const hyd = latest?.zones?.find((z) => z.zone === 'Hyderabad');
@@ -39,15 +41,17 @@ function MarketPulse() {
         const z = latest?.zones?.find((x) => x.zone === zn);
         if (z) out.push({ label: zn.replace(' (CC)', ''), value: `₹${z.price.toFixed(0)}`, delta: z.change_1d, ...arrow(z.change_1d) });
       }
-      const soy = mats.find((m) => m.material === 'soybean_meal');
-      const mz = mats.find((m) => m.material === 'maize');
-      if (soy) out.push({ label: 'SOYA DOC', value: `₹${Number(soy.price_per_kg).toFixed(1)}/kg`, a: '', c: 'text-text-muted' });
-      if (mz) out.push({ label: 'MAIZE', value: `₹${Number(mz.price_per_kg).toFixed(1)}/kg`, a: '', c: 'text-text-muted' });
       if (fc?.signal) out.push({ label: '7D OUTLOOK', value: fc.signal.toUpperCase(), a: '', c: fc.signal === 'bullish' ? 'text-positive' : fc.signal === 'bearish' ? 'text-negative' : 'text-text-muted' });
       setItems(out);
     });
     return () => { active = false; };
   }, []);
+  // feed prices for what CEFPL buys (FeedSight, weekly): maize in the buying states, Indore soymeal
+  const feedItems = feed ? [
+    feed.maize && { label: 'MAIZE MANDI', value: `₹${feed.maize.rsKg.toFixed(1)}/kg`, a: '', c: 'text-text-muted' },
+    feed.soymeal && { label: feed.soymeal.estimate ? 'SOYMEAL (EST.)' : 'SOYMEAL', value: `₹${feed.soymeal.rsKg.toFixed(1)}/kg`, a: '', c: 'text-text-muted' },
+  ].filter(Boolean) : [];
+  const all = items ? [...items, ...feedItems] : null;
 
   const entry = (it, dup) => (
     <span key={`${it.label}${dup ? '-b' : ''}`} className="mr-6 inline-flex items-center gap-1.5">
@@ -67,17 +71,17 @@ function MarketPulse() {
         Live
       </span>
       <div className="flex flex-1 items-center overflow-hidden">
-        {items ? (
+        {all ? (
           <div className="ticker-track items-center whitespace-nowrap pl-6">
-            {items.map((it) => entry(it, false))}
-            {items.map((it) => entry(it, true))}
+            {all.map((it) => entry(it, false))}
+            {all.map((it) => entry(it, true))}
           </div>
         ) : (
           <span className="pl-6 text-text-muted">Loading market data…</span>
         )}
       </div>
       <span className="micro-label z-10 hidden shrink-0 items-center border-l border-border bg-bg-alt pl-4 pr-4 text-[9.5px] text-text-muted sm:flex">
-        UPD 06:00 IST
+        {asOf ? `NECC AS OF ${new Date(asOf).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }).toUpperCase()}` : 'NECC'}
       </span>
     </div>
   );
@@ -153,6 +157,7 @@ const NAV_GROUPS = [
 export default function AppShell({ user, loading, handleLogout }) {
   const profile = useProfile(user);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);       // phones: the sidebar slides in
 
   useEffect(() => {
     const onKey = (e) => {
@@ -172,11 +177,15 @@ export default function AppShell({ user, loading, handleLogout }) {
       <MarketPulse />
       <CommandPalette key={paletteOpen ? 'open' : 'closed'} open={paletteOpen} setOpen={setPaletteOpen} />
       <div className="flex flex-1">
-        <aside className="fixed bottom-0 left-0 top-8 z-20 flex w-52 flex-col border-r border-line bg-white">
-          <Link to="/" className="flex items-center gap-2 border-b border-line px-4 py-3">
-            <span className="text-[14px] font-bold tracking-tight">EggSight</span>
-            <span className="micro-label rounded-chip bg-neutral-100 px-1.5 py-0.5 text-[9px] text-text-muted">Terminal</span>
-          </Link>
+        {navOpen && <div className="fixed inset-0 top-8 z-30 bg-ink/30 md:hidden" onClick={() => setNavOpen(false)} />}
+        <aside className={`fixed bottom-0 left-0 top-8 z-40 flex w-52 flex-col border-r border-line bg-white transition-transform md:z-20 md:translate-x-0 ${navOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full'}`}>
+          <div className="flex items-center justify-between border-b border-line px-4 py-3">
+            <Link to="/" className="flex items-center gap-2">
+              <span className="text-[14px] font-bold tracking-tight">EggSight</span>
+              <span className="micro-label rounded-chip bg-neutral-100 px-1.5 py-0.5 text-[9px] text-text-muted">Terminal</span>
+            </Link>
+            <button onClick={() => setNavOpen(false)} className="cursor-pointer text-text-muted md:hidden" aria-label="Close menu"><X size={16} /></button>
+          </div>
 
           <button
             onClick={() => setPaletteOpen(true)}
@@ -191,7 +200,7 @@ export default function AppShell({ user, loading, handleLogout }) {
                 <p className="micro-label px-2 pb-1 text-[9.5px] text-text-muted">{g.heading}</p>
                 {g.items.map((item) => (
                   <NavLink
-                    key={item.to} to={item.to} end={item.end}
+                    key={item.to} to={item.to} end={item.end} onClick={() => setNavOpen(false)}
                     className={({ isActive }) =>
                       `block rounded-panel px-2.5 py-1.5 text-[13px] font-medium ${
                         isActive ? 'bg-accent/10 text-accent-hover' : 'text-text-secondary hover:bg-neutral-100 hover:text-text-main'
@@ -219,7 +228,12 @@ export default function AppShell({ user, loading, handleLogout }) {
           </div>
         </aside>
 
-        <main className="ml-52 flex-1 px-6 py-5">
+        <main className="min-w-0 flex-1 px-3 py-4 md:ml-52 md:px-6 md:py-5">
+          <div className="mb-3 flex items-center gap-2 md:hidden">
+            <button onClick={() => setNavOpen(true)} className="flex cursor-pointer items-center gap-1.5 rounded-panel border border-line bg-white px-2.5 py-1.5 text-[12.5px] font-semibold" aria-label="Open menu">
+              <Menu size={15} /> Menu
+            </button>
+          </div>
           <Outlet context={{ user, profile }} />
         </main>
       </div>

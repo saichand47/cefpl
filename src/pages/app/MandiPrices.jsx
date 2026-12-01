@@ -92,8 +92,8 @@ export default function MandiPrices() {
       </div>
 
       {err && <div className="px-4 py-3 text-[12px] text-negative">Failed to load prices: {err}</div>}
-      <div className="max-h-[360px] overflow-y-auto">
-        <table className="w-full text-[12.5px]">
+      <div className="max-h-[360px] overflow-auto">
+        <table className="w-full min-w-[560px] text-[12.5px]">
           <thead><tr className="border-b border-line">
             {['State', 'District', 'Market', 'Date'].map((h) => (
               <th key={h} className="micro-label sticky top-0 bg-bg-alt px-3 py-1.5 text-left text-[9.5px] text-text-muted">{h}</th>))}
