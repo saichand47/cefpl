@@ -18,12 +18,19 @@
     },
     "api/agrireports.js": {
       "maxDuration": 60
+    },
+    "api/cron.js": {
+      "maxDuration": 60
     }
   },
   "crons": [
     {
-      "path": "/api/keepalive",
-      "schedule": "0 3 * * *"
+      "path": "/api/cron",
+      "schedule": "20 4 * * *"
+    },
+    {
+      "path": "/api/cron",
+      "schedule": "50 14 * * *"
     }
   ],
   "regions": [
