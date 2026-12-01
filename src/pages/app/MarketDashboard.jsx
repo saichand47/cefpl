@@ -279,9 +279,10 @@ const RANGES = [{ k: '30D', v: 30 }, { k: '60D', v: 60 }, { k: '90D', v: 90 }];
 
 export default function MarketDashboard() {
   const caution = useHorizonCaution();
-  const sigRec = signalRecord(useScorecard());
+  const scorecard = useScorecard();
   const [params] = useSearchParams();
   const [full, setFull] = useState(null);
+  const sigRec = signalRecord(scorecard, full?.signal_method ?? null);
   const [latest, setLatest] = useState(null);
   const [accuracy, setAccuracy] = useState(null);
   const [history, setHistory] = useState(null);

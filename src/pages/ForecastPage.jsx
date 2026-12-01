@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, CircleAlert, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useHorizonCaution, useScorecard } from '../lib/useScorecard';
-import { currentMethodRecord, sealedRecord, signalRecord, signalRecordText } from '../data/forecastReliability';
+import { currentMethodRecord, sealedRecord, signalMethodNote, signalRecord, signalRecordText } from '../data/forecastReliability';
 import { EGGSIGHT_READ_BASE } from '../lib/eggsightApi';
 
 // Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
@@ -21,13 +21,19 @@ const SIGNALS = [
   { key: 'bullish', label: 'Bullish', dot: 'bg-positive' },
 ];
 
-function signalMeta(signal) {
+// Since 1 Dec 2026 the signal is read off the 7-day forecast (EggSight signal_method
+// "forecast_7d"); before that a separate direction model set it. The text follows the method
+// the API reports, so it stays right if the API ever falls back to the old model.
+function signalMeta(signal, method) {
+  const fromForecast = method === 'forecast_7d';
   if (signal === 'bullish') {
     return {
       label: 'Bullish',
       tint: 'border-emerald-200 bg-emerald-50/60',
       text: 'text-positive-strong',
-      explain: 'The direction model calls a rise of more than ₹10 (per 100 eggs) over the next 7–14 days.',
+      explain: fromForecast
+        ? 'The 7-day forecast is more than ₹10 (per 100 eggs) above today’s price.'
+        : 'The direction model calls a rise of more than ₹10 (per 100 eggs) over the next 7–14 days.',
     };
   }
   if (signal === 'bearish') {
@@ -35,14 +41,18 @@ function signalMeta(signal) {
       label: 'Bearish',
       tint: 'border-red-200 bg-red-50/60',
       text: 'text-negative',
-      explain: 'The direction model calls a fall of more than ₹10 (per 100 eggs) over the next 7–14 days.',
+      explain: fromForecast
+        ? 'The 7-day forecast is more than ₹10 (per 100 eggs) below today’s price.'
+        : 'The direction model calls a fall of more than ₹10 (per 100 eggs) over the next 7–14 days.',
     };
   }
   return {
     label: 'No strong call',
     tint: 'border-border bg-neutral-100/60',
     text: 'text-text-secondary',
-    explain: 'No strong call from the direction model. That does not mean the price will hold: see the 7- and 14-day forecasts for the expected price.',
+    explain: fromForecast
+      ? 'The 7-day forecast is within ₹10 of today’s price. See the 14-day forecast for the longer view.'
+      : 'No strong call from the direction model. That does not mean the price will hold: see the 7- and 14-day forecasts for the expected price.',
   };
 }
 
@@ -486,7 +496,9 @@ export default function ForecastPage() {
     };
   }, []);
 
-  const signal = signalMeta(forecast?.signal);
+  const signal = signalMeta(forecast?.signal, forecast?.signal_method);
+  const signalNotes = [signalMethodNote(scorecard, forecast?.signal_method),
+    signalRecordText(signalRecord(scorecard, forecast?.signal_method ?? null))].filter(Boolean).join(' ');
 
   return (
     <section className="min-h-[calc(100vh-80px)] bg-bg-alt px-6 pb-24 pt-12">
@@ -560,8 +572,8 @@ export default function ForecastPage() {
                 })}
               </div>
               {forecast && <p className="mt-2.5 text-[12px] leading-relaxed text-text-secondary">{signal.explain}</p>}
-              {forecast && signalRecordText(signalRecord(scorecard)) && (
-                <p className="mt-2 text-[11px] leading-relaxed text-text-muted">{signalRecordText(signalRecord(scorecard))}</p>
+              {forecast && signalNotes && (
+                <p className="mt-2 text-[11px] leading-relaxed text-text-muted">{signalNotes}</p>
               )}
             </div>
           </div>

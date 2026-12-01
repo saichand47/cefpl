@@ -26,7 +26,7 @@ function InstrumentCard() {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
   const caution = useHorizonCaution();
-  const sigText = signalRecordText(signalRecord(useScorecard()));
+  const scorecard = useScorecard();
 
   useEffect(() => {
     fetch(`${API_BASE}/forecast`)
@@ -34,6 +34,7 @@ function InstrumentCard() {
       .then((d) => (d ? setData(d) : setFailed(true)))
       .catch(() => setFailed(true));
   }, []);
+  const sigText = signalRecordText(signalRecord(scorecard, data?.signal_method ?? null));
 
   const chart = useMemo(() => {
     const hist = data?.history;

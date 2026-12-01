@@ -99,7 +99,14 @@ export function cautionFromScorecard(scorecard) {
 // Live record of the bullish / bearish / neutral direction signal (EggSight scorecard
 // "signal" block, added 2026-11-30): a call is right if the Hyderabad price moved more than
 // the threshold (Rs 10 per 100 eggs) that way 7 days later. Null until the scorecard has it.
-export function signalRecord(scorecard) {
+// Signal method family: "forecast_7d" (since 1 Dec 2026) or the older direction model.
+const signalFamily = (method) => (method === 'forecast_7d' ? 'forecast_7d' : 'classifier');
+
+// `apiMethod` (the signal_method the API or pipeline reports for the signal on screen): when it
+// is given and differs from the method the scorecard describes, there is no record to show; the
+// scorecard is rebuilt only on the daily run, so right after a method change the two disagree.
+export function signalRecord(scorecard, apiMethod) {
+  if (apiMethod !== undefined && signalFamily(apiMethod) !== signalFamily(scorecard?.signal?.current_method)) return null;
   const s = scorecard?.signal?.['7d'];
   const all = s?.all;
   if (!all?.calls || !all.n) return null;
@@ -113,6 +120,30 @@ export function signalRecord(scorecard) {
     neutralMovedPct: neutral.n ? Math.round(((neutral.n - neutral.right) / neutral.n) * 100) : null,
     neutralN: neutral.n,
   };
+}
+
+const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+// How the signal is made since 1 Dec 2026 (EggSight scorecard signal.current_method
+// "forecast_7d"), with the record of the direction model it replaced (signal.by_method.classifier,
+// still logged as a shadow). Null while the old model is still the one served.
+export function signalMethodNote(scorecard, apiMethod) {
+  if (apiMethod !== 'forecast_7d') return null;
+  const sig = scorecard?.signal || {};
+  const thr = sig.threshold_rs ?? 10;
+  const since = sig.current_method === 'forecast_7d' ? sig.current_method_since : null;
+  let text = `Read off the 7-day forecast${since ? ` since ${fmtDay(since)}` : ''}: `
+    + `bullish or bearish when it is more than ₹${thr} above or below today’s price.`;
+  // the old model's record: its own block once the scorecard has one, else (scorecard not yet
+  // rebuilt after the switch) the signal record, which still describes the old model
+  const old = sig.by_method?.classifier?.['7d']
+    ?? (signalFamily(sig.current_method) === 'classifier' ? sig['7d']?.all : null);
+  if (old?.calls?.n) {
+    const moved = old.neutral?.n ? Math.round(((old.neutral.n - old.neutral.right) / old.neutral.n) * 100) : null;
+    text += ` It replaced a separate direction model, right on ${old.calls.right} of its ${old.calls.n} bullish/bearish calls`
+      + (moved != null ? ` but neutral on ${old.neutral.n} days, after ${moved}% of which the price still moved more than ₹${thr}.` : '.');
+  }
+  return text;
 }
 
 export function signalRecordText(rec) {
