@@ -16,7 +16,6 @@ const ALLOWED = [
   /^forecast$/,
   /^forecast\/full$/,
   /^latest$/,
-  /^accuracy$/,
   /^zones$/,
   /^analyst\/context$/,
   /^scorecard$/,
