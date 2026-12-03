@@ -1,6 +1,6 @@
 // Supabase keep-alive endpoint. Since 2026-12-01 the daily keep-alive itself runs inside
-// api/cron.js (Vercel Cron, twice a day); this endpoint stays for the monitor's
-// supabase_alive check and manual checks.
+// api/cron.js (Vercel Cron, twice a day), and since 2026-12-03 the FeedSight monitor checks
+// Supabase directly (this endpoint refuses it: it has no CRON_SECRET). Kept for manual checks only.
 //
 // Why: the Supabase project is on the free plan, which pauses a project after
 // ~7 days without activity. When FeedSight stopped publishing in Aug 2026 nothing

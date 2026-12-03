@@ -8,8 +8,8 @@
 // run already succeeded recently.
 //
 // It also does the Supabase keep-alive (one read of public.keepalive(), formerly the
-// api/keepalive.js cron), so the project still has only two cron jobs; api/keepalive.js stays as
-// the endpoint the monitor checks.
+// api/keepalive.js cron), so the project still has only two cron jobs. The FeedSight monitor checks
+// Supabase directly (since 2026-12-03), not through api/keepalive.js.
 //
 // Runs (vercel.json "crons", one entry per schedule; the x-vercel-cron-schedule header says which):
 //   morning  20 4 * * *   (09:50 IST)  FeedSight daily prices, EggSight data collection
