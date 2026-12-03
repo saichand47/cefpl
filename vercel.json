@@ -31,6 +31,9 @@
     "api/agrireports.js": {
       "maxDuration": 60
     },
+    "api/statemandi.js": {
+      "maxDuration": 90
+    },
     "api/cron.js": {
       "maxDuration": 60
     }
@@ -42,7 +45,15 @@
     },
     {
       "path": "/api/cron",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron",
       "schedule": "50 14 * * *"
+    },
+    {
+      "path": "/api/cron",
+      "schedule": "0 15 * * *"
     }
   ],
   "regions": [

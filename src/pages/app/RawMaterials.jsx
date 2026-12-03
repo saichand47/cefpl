@@ -5,8 +5,10 @@ import { supabase } from '../../supabaseClient';
 import BuyingWatch from './BuyingWatch';
 
 const MATERIALS = [
-  { id: 'soybean_meal', label: 'Soybean Meal', color: '#1b1915' },
-  { id: 'maize', label: 'Maize', color: '#047857' },
+  // range: plausible Rs/kg; outside it the price was almost surely typed per tonne or per quintal.
+  // Soymeal's 15-150 matches what FeedSight's weekly comparison uses (sql/feedsight_soymeal_quotes.sql).
+  { id: 'soybean_meal', label: 'Soybean Meal', color: '#1b1915', range: [15, 150], example: '₹46,500/t = ₹46.5/kg' },
+  { id: 'maize', label: 'Maize', color: '#047857', range: [8, 80], example: '₹2,400/quintal = ₹24/kg' },
 ];
 
 /** Today's date in India as YYYY-MM-DD (toISOString() is UTC: yesterday before 05:30 IST). */
@@ -69,6 +71,11 @@ export default function RawMaterials() {
     setError('');
     const price = parseFloat(form.price_per_kg);
     if (!price || price <= 0) { setError('Enter a valid price per kg.'); return; }
+    const mat = MATERIALS.find((m) => m.id === form.material);
+    if (price < mat.range[0] || price > mat.range[1]) {
+      setError(`₹${price}/kg is outside ₹${mat.range[0]}–${mat.range[1]}/kg for ${mat.label.toLowerCase()}. Enter the price per kg (${mat.example}).`);
+      return;
+    }
     setSaving(true);
     const { error: err } = await supabase.from('raw_material_prices').insert({
       material: form.material,
@@ -104,8 +111,9 @@ export default function RawMaterials() {
       <div>
         <h2 className="text-[15px] font-bold">Your trader quotes</h2>
         <p className="text-[12.5px] text-text-muted">
-          Soymeal and maize quotes (₹/kg) you log from traders. The projection is a straight-line trend through the last
-          30 quotes: a guide, not a model forecast.
+          Soymeal and maize quotes (₹/kg) you log from plants and traders. Name the plant (e.g. Kirti Solapur): each week&apos;s
+          soymeal quotes are compared with the Indore estimate above (their median, per tonne). The projection is a
+          straight-line trend through the last 30 quotes: a guide, not a model forecast.
         </p>
       </div>
 
@@ -168,7 +176,7 @@ export default function RawMaterials() {
             className="rounded-panel border border-line px-2.5 py-2 text-[13.5px] outline-none focus:border-accent"
           />
           <input
-            placeholder="Market / trader (optional)" value={form.market}
+            placeholder="Plant / trader, e.g. Kirti Solapur" value={form.market}
             onChange={(e) => setForm({ ...form, market: e.target.value })}
             className="rounded-panel border border-line px-2.5 py-2 text-[13.5px] outline-none focus:border-accent"
           />

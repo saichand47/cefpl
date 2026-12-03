@@ -8,12 +8,15 @@
 // run already succeeded recently.
 //
 // It also does the Supabase keep-alive (one read of public.keepalive(), formerly the
-// api/keepalive.js cron), so the project still has only two cron jobs. The FeedSight monitor checks
-// Supabase directly (since 2026-12-03), not through api/keepalive.js.
+// api/keepalive.js cron) on every run, so no separate keep-alive cron is needed. The FeedSight
+// monitor checks Supabase directly (since 2026-12-03), not through api/keepalive.js.
 //
-// Runs (vercel.json "crons", one entry per schedule; the x-vercel-cron-schedule header says which):
-//   morning  20 4 * * *   (09:50 IST)  FeedSight daily prices, EggSight data collection
-//   evening  50 14 * * *  (20:20 IST)  EggSight data collection, FeedSight monitor
+// Runs (vercel.json "crons", one entry per schedule; the x-vercel-cron-schedule header says which).
+// On the Hobby plan Vercel starts each cron some time within its hour, so times are "from":
+//   morning      20 4 * * *   (09:50 IST)  FeedSight daily prices, EggSight data collection
+//   boards_early 0 12 * * *   (17:30 IST)  FeedSight same-day state-board prices (MSAMB, KRAMA)
+//   evening      50 14 * * *  (20:20 IST)  EggSight data collection, FeedSight monitor
+//   boards_late  0 15 * * *   (20:30 IST)  FeedSight same-day state-board prices, second pass
 //
 // Security: starting jobs needs CRON_SECRET (Vercel sends `Authorization: Bearer <CRON_SECRET>`
 // with every cron call) and GITHUB_DISPATCH_TOKEN (fine-grained token, Actions: read and write,
@@ -21,10 +24,14 @@
 // it only does the keep-alive. Secrets are never logged or returned.
 import { timingSafeEqual } from 'node:crypto';
 
-const SLOTS = { '20 4 * * *': 'morning', '50 14 * * *': 'evening' };
+const SLOTS = {
+  '20 4 * * *': 'morning', '0 12 * * *': 'boards_early', '50 14 * * *': 'evening', '0 15 * * *': 'boards_late',
+};
 const JOBS = {
   morning: [['saichand47/FeedSight', 'daily-prices.yml'], ['saichand47/EggSight', 'daily-collect.yml']],
+  boards_early: [['saichand47/FeedSight', 'state-mandi-prices.yml']],
   evening: [['saichand47/EggSight', 'daily-collect.yml'], ['saichand47/FeedSight', 'monitor.yml']],
+  boards_late: [['saichand47/FeedSight', 'state-mandi-prices.yml']],
 };
 
 function authorized(header) {

@@ -3,9 +3,12 @@ import { supabase } from '../../supabaseClient';
 
 /* What CEFPL buys: soymeal (Indore) and maize in its buying states.
    - feedsight_soymeal_estimate: SOPA's real Indore ex-factory quote where SOPA published one
-     (its meal table stopped on 2026-07-31), else a crush-implied estimate from Madhya Pradesh
-     soybean mandi prices and SOPA's soy-oil rate (FeedSight config/soymeal_crush.json; out of
-     sample on 2023 - Jul 2026: level MAPE 5.4%, 4-week change correlation 0.92).
+     (quoted_source 'SOPA Indore'; its meal table stopped on 2026-07-31), else a crush-implied
+     estimate from Madhya Pradesh soybean mandi prices and SOPA's soy-oil rate (FeedSight
+     config/soymeal_crush.json; out of sample on 2023 - Jul 2026: level MAPE 5.4%, 4-week change
+     correlation 0.92). Plant quotes logged below (Feed Costs, soymeal) set quoted_rs_t for their
+     week (median, Rs/t) with quoted_source 'cefpl.in quotes (n): <plants>'. A plant is not Indore,
+     so those are shown beside the Indore line as a comparison, never plotted on it.
    - feedsight_maize_region_weekly: weekly median maize price per buying state (last 26 weeks).
    Prices, not forecasts. */
 
@@ -13,6 +16,14 @@ const STATES = ['Telangana', 'Karnataka', 'Madhya Pradesh', 'Andhra Pradesh'];
 const fmt = (n, d = 0) => (n == null ? '--' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: d }));
 const pct = (a, b) => (a == null || b == null || !b ? null : (a / b - 1) * 100);
 const fmtWeek = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const isSopa = (r) => r.quoted_rs_t != null && r.quoted_source === 'SOPA Indore';
+/** 'cefpl.in quotes (3): Kirti Solapur, Ruchi Latur' -> 'Kirti Solapur, Ruchi Latur · median of 3 quotes' */
+function plantLabel(src) {
+  const m = /^cefpl\.in quotes \((\d+)\)(?::\s*(.*))?$/.exec(src || '');
+  if (!m) return src || 'entered by hand';
+  const n = Number(m[1]);
+  return `${m[2] || 'plant not named'}${n > 1 ? ` · median of ${n} quotes` : ''}`;
+}
 
 function Spark({ points, height = 34, width = 150 }) {
   // points: [{v, dashed}] oldest -> newest
@@ -41,7 +52,7 @@ export default function BuyingWatch() {
     let active = true;
     Promise.all([
       // newest 60 weeks (the table only grows), returned newest-first and reversed below
-      supabase.from('feedsight_soymeal_estimate').select('week_start, implied_rs_t, quoted_rs_t')
+      supabase.from('feedsight_soymeal_estimate').select('week_start, implied_rs_t, quoted_rs_t, quoted_source')
         .order('week_start', { ascending: false }).limit(60),
       supabase.from('feedsight_maize_region_weekly').select('week_start, state, median_modal, markets')
         .order('week_start', { ascending: true }),
@@ -55,10 +66,14 @@ export default function BuyingWatch() {
 
   const mealView = useMemo(() => {
     if (!meal?.length) return null;
-    const pts = meal.slice(-26).map((r) => ({ v: Number(r.quoted_rs_t ?? r.implied_rs_t), dashed: r.quoted_rs_t == null, w: r.week_start }));
+    const pts = meal.slice(-26).map((r) => ({ v: Number(isSopa(r) ? r.quoted_rs_t : r.implied_rs_t), dashed: !isSopa(r), w: r.week_start }));
     const last = pts[pts.length - 1], prev = pts.length > 4 ? pts[pts.length - 5] : null;
-    const lastQuoted = [...meal].reverse().find((r) => r.quoted_rs_t != null);
-    return { pts, last, chg: pct(last.v, prev?.v), lastQuoted };
+    const lastQuoted = [...meal].reverse().find(isSopa);
+    // newest week with a real quote that is not SOPA's Indore rate (plant quotes logged on Feed Costs)
+    const plant = [...meal].reverse().find((r) => r.quoted_rs_t != null && !isSopa(r));
+    return { pts, last, chg: pct(last.v, prev?.v), lastQuoted, plant: plant && {
+      week: plant.week_start, price: Number(plant.quoted_rs_t), label: plantLabel(plant.quoted_source),
+      gap: pct(Number(plant.quoted_rs_t), Number(plant.implied_rs_t)) } };
   }, [meal]);
 
   const maizeView = useMemo(() => {
@@ -106,6 +121,16 @@ export default function BuyingWatch() {
                 </>
               ) : 'SOPA quoted price.'}
             </p>
+            {mealView.plant && (
+              <p className="num mt-2 border-t border-line pt-2 text-[12px] text-text-muted">
+                <b className="text-text-secondary">Plant quote</b>, week of {fmtWeek(mealView.plant.week)}:{' '}
+                <span className="font-semibold text-text-main">₹{fmt(mealView.plant.price)}</span> ({mealView.plant.label})
+                {mealView.plant.gap != null && (
+                  <>, {Math.abs(mealView.plant.gap).toFixed(1)}% {mealView.plant.gap > 0 ? 'above' : 'below'} the Indore
+                    estimate for that week (includes any location difference)</>
+                )}.
+              </p>
+            )}
           </>
         ) : <p className="mt-2 text-[12px] text-text-muted">Loading…</p>}
       </div>
