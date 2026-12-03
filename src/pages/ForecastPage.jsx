@@ -4,7 +4,7 @@ import { ArrowLeft, CircleAlert, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useHorizonCaution, useScorecard } from '../lib/useScorecard';
 import { currentMethodRecord, sealedRecord, signalMethodNote, signalRecord, signalRecordText } from '../data/forecastReliability';
-import { EGGSIGHT_READ_BASE } from '../lib/eggsightApi';
+import { EGGSIGHT_READ_BASE, changeFromPreviousRate } from '../lib/eggsightApi';
 
 // Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
 const API_BASE = EGGSIGHT_READ_BASE;
@@ -323,7 +323,8 @@ function ScorecardPanel({ scorecard }) {
           that passed a sealed test on Jan 2025 – Nov 2026 (data it never saw):{' '}
           {sealed.map((x, i) => (
             <span key={x.label}>{i > 0 ? '; ' : ''}{x.label} ±₹{Number(x.st.mae).toFixed(1)} vs ±₹{Number(x.st.no_change_mae).toFixed(1)} for no change</span>
-          ))}. The rows above are the previous models’ last 90 days; the new model’s live record starts now.
+          ))}. The rows above are all forecasts published in the last 90 days, still mostly the previous models’;
+          the new model’s own scored forecasts so far: {sealed.map((x) => `${x.label} ${x.cur?.n || 0}`).join(', ')}.
         </p>
       ) : cur14 && cur14.verdict === 'insufficient_data' && (
         <p className="mt-3 text-[11.5px] leading-relaxed text-text-muted">
@@ -335,7 +336,7 @@ function ScorecardPanel({ scorecard }) {
   );
 }
 
-function KpiCard({ label, price, change, mae, baselineMae, caution, noRecord, sealed }) {
+function KpiCard({ label, price, change, note, mae, baselineMae, caution, noRecord, sealed }) {
   return (
     <div className={`rounded-card border bg-white p-5 shadow-card ${caution?.level === 'experimental' ? 'border-amber-200' : 'border-border'}`}>
       <div className="flex items-center justify-between gap-2">
@@ -355,6 +356,7 @@ function KpiCard({ label, price, change, mae, baselineMae, caution, noRecord, se
         ) : (
           <span className="text-text-muted">--</span>
         )}
+        {note && <span className="text-[11.5px] text-text-muted">{note}</span>}
         {mae == null && noRecord && sealed && (
           <span className="text-[11.5px] text-text-muted" title="Sealed test, Jan 2025 – Nov 2026: data the model never saw">
             ±₹{Number(sealed.mae).toFixed(1)} typical in sealed test · no change ±₹{Number(sealed.no_change_mae).toFixed(1)}
@@ -465,6 +467,7 @@ export default function ForecastPage() {
     };
   }, []);
 
+  const dayChange = changeFromPreviousRate(forecast);
   const signal = signalMeta(forecast?.signal, forecast?.signal_method);
   const signalNotes = [signalMethodNote(scorecard, forecast?.signal_method),
     signalRecordText(signalRecord(scorecard, forecast?.signal_method ?? null))].filter(Boolean).join(' ');
@@ -518,7 +521,7 @@ export default function ForecastPage() {
             <>
           {/* KPI row: forecasts with signed change, ±₹ typical error, and the signal card */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <KpiCard label="Current Price" price={forecast?.current_price} change={null} mae={null} />
+            <KpiCard label="Current Price" price={forecast?.current_price} change={dayChange} note={dayChange != null ? 'since the previous rate' : null} mae={null} />
             <KpiCard label="1-Day Forecast" price={forecast?.forecast?.['1_day']?.price} change={forecast?.forecast?.['1_day']?.change} mae={rec['1d']?.mae ?? null} baselineMae={rec['1d']?.no_change_mae} noRecord={!!scorecard && !rec['1d']} sealed={sealedRecord(scorecard, '1d')} caution={caution['1d']} />
             <KpiCard label="7-Day Forecast" price={forecast?.forecast?.['7_day']?.price} change={forecast?.forecast?.['7_day']?.change} mae={rec['7d']?.mae ?? null} baselineMae={rec['7d']?.no_change_mae} noRecord={!!scorecard && !rec['7d']} sealed={sealedRecord(scorecard, '7d')} caution={caution['7d']} />
             <KpiCard label="14-Day Forecast" price={forecast?.forecast?.['14_day']?.price} change={forecast?.forecast?.['14_day']?.change} mae={rec['14d']?.mae ?? null} baselineMae={rec['14d']?.no_change_mae} noRecord={!!scorecard && !rec['14d']} sealed={sealedRecord(scorecard, '14d')} caution={caution['14d']} />

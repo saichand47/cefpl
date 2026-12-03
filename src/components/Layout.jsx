@@ -142,7 +142,9 @@ export default function Layout({
   const navLink = 'hidden sm:inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold text-text-muted transition-colors hover:bg-neutral-100 hover:text-text-main';
 
   return (
-    <div className="flex min-h-screen flex-col overflow-hidden bg-bg font-sans text-text-main">
+    // overflow-x-clip, not overflow-hidden: a hidden-overflow wrapper becomes the scroll container
+    // for position: sticky, and the ticker and nav then scroll away with the page.
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-bg font-sans text-text-main">
       {/* UTILITY BAR — frames the site as a market instrument */}
       <UtilityBar />
 
@@ -268,6 +270,7 @@ export default function Layout({
               {/* Close Button */}
               <button
                 onClick={() => setShowLoginModal(false)}
+                aria-label="Close"
                 className="absolute right-5 top-5 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-text-muted transition-colors hover:bg-neutral-100 hover:text-text-main"
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">

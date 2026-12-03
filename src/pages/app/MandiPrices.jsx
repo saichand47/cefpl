@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../supabaseClient';
+import { fetchAllRows } from '../../lib/fetchAllRows';
 
 // Latest mandi prices from data.gov.in (FeedSight daily price job, GitHub
 // Actions -> Supabase feedsight_mandi_prices / feedsight_mandi_latest view).
@@ -25,19 +26,14 @@ export default function MandiPrices() {
 
   useEffect(() => {
     let active = true;
-    (async () => {
-      const PAGE = 1000;
-      let all = [];
-      for (let from = 0; ; from += PAGE) {
-        const { data, error } = await supabase
-          .from('feedsight_mandi_latest').select('*').range(from, from + PAGE - 1);
+    // 1,600+ rows, one per market: read in pages, ordered by the view's unique key
+    fetchAllRows(() => supabase.from('feedsight_mandi_latest').select('*')
+      .order('crop').order('state').order('district').order('market'))
+      .then(({ data, error }) => {
         if (!active) return;
-        if (error) { setErr(error.message); return; }
-        all = all.concat(data || []);
-        if (!data || data.length < PAGE) break;
-      }
-      if (active) setRows(all);
-    })();
+        if (error) setErr(error.message);
+        else setRows(data);
+      });
     return () => { active = false; };
   }, []);
 

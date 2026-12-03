@@ -5,7 +5,7 @@ import { ChevronRight, ArrowRight } from 'lucide-react';
 import { modulesData } from '../data/modules';
 import { useHorizonCaution, useScorecard } from '../lib/useScorecard';
 import { signalRecord, signalRecordText } from '../data/forecastReliability';
-import { EGGSIGHT_READ_BASE } from '../lib/eggsightApi';
+import { EGGSIGHT_READ_BASE, changeFromPreviousRate } from '../lib/eggsightApi';
 
 const MotionDiv = motion.div;
 // Reads go through the Vercel CDN relay in production (see src/lib/eggsightApi.js).
@@ -38,44 +38,36 @@ function InstrumentCard() {
   const sigText = signalRecordText(signalRecord(scorecard, data?.signal_method ?? null));
 
   const chart = useMemo(() => {
-    const hist = data?.history;
+    const hist = data?.history?.slice(-30);
     if (!hist || hist.length < 2) return null;
-    const histPrices = hist.slice(-30).map((d) => Number(d.price));
-    const fc = [
-      data.forecast?.['1_day']?.price,
-      data.forecast?.['7_day']?.price,
-      data.forecast?.['14_day']?.price,
-    ].filter((v) => v != null).map(Number);
-    const all = [...histPrices, ...fc];
-    const min = Math.min(...all), max = Math.max(...all), span = max - min || 1;
+    // x follows the calendar, so the 1-, 7- and 14-day forecasts sit 1, 7 and 14 days right of
+    // today (spacing them one step apart, like daily rates, made the outlook look far steeper)
+    const day = (iso) => Date.parse(`${String(iso).slice(0, 10)}T00:00:00Z`) / 864e5;
+    const pts = hist.map((d) => ({ t: day(d.date), v: Number(d.price) }));
+    const last = pts[pts.length - 1];
+    const fc = [['1_day', 1], ['7_day', 7], ['14_day', 14]]
+      .map(([k, h]) => [data.forecast?.[k], h])
+      .filter(([f]) => f?.price != null)
+      .map(([f, h]) => ({ t: f.target_date ? day(f.target_date) : last.t + h, v: Number(f.price) }));
+    const all = [...pts, ...fc];
+    const vs = all.map((p) => p.v);
+    const min = Math.min(...vs), max = Math.max(...vs), span = max - min || 1;
+    const t0 = pts[0].t, tSpan = (all[all.length - 1].t - t0) || 1;
     const W = 100, H = 100;
-    const n = all.length;
-    const pt = (v, i) => [
-      (i / (n - 1)) * W,
-      H - 6 - ((v - min) / span) * (H - 12),
-    ];
-    const seg = (vals, offset) =>
-      vals.map((v, i) => {
-        const [x, y] = pt(v, offset + i);
-        return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join('');
-    const histLine = seg(histPrices, 0);
-    const lastHistX = pt(histPrices[histPrices.length - 1], histPrices.length - 1);
-    const fcLine = fc.length
-      ? seg([histPrices[histPrices.length - 1], ...fc], histPrices.length - 1)
-      : null;
-    const area = `${histLine}L${lastHistX[0].toFixed(1)},${H}L0,${H}Z`;
-    const end = fc.length ? pt(fc[fc.length - 1], n - 1) : lastHistX;
+    const xy = (p) => [((p.t - t0) / tSpan) * W, H - 6 - ((p.v - min) / span) * (H - 12)];
+    const line = (ps) => ps.map((p, i) => {
+      const [x, y] = xy(p);
+      return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join('');
+    const histLine = line(pts);
+    const fcLine = fc.length ? line([last, ...fc]) : null;
+    const area = `${histLine}L${xy(last)[0].toFixed(1)},${H}L0,${H}Z`;
+    const end = xy(fc.length ? fc[fc.length - 1] : last);
     return { histLine, fcLine, area, end };
   }, [data]);
 
-  // Delta vs previous session, falling back to the model's 1-day change.
-  const delta = useMemo(() => {
-    if (!data) return null;
-    const hist = data.history;
-    if (hist?.length >= 2) return Number(data.current_price) - Number(hist[hist.length - 2].price);
-    return data.forecast?.['1_day']?.change ?? null;
-  }, [data]);
+  // Change since the previous published NECC rate (never the model's forecast change)
+  const delta = useMemo(() => changeFromPreviousRate(data), [data]);
 
   if (failed) return null;
 
@@ -129,9 +121,16 @@ function InstrumentCard() {
 
         {chart && (
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="mt-4 h-24 w-full">
+            {/* Drawn on by a clip that sweeps left to right. The pathLength dash sweep (.draw-on)
+                stops partway on this stretched chart, which left the latest prices undrawn. */}
+            <defs>
+              <clipPath id="hero-history-sweep">
+                <rect className="sweep-in" x="0" y="0" width="100" height="100" />
+              </clipPath>
+            </defs>
             <path d={chart.area} fill="rgba(27,25,21,0.05)" />
             <path
-              d={chart.histLine} pathLength="1" className="draw-on"
+              d={chart.histLine} clipPath="url(#hero-history-sweep)"
               fill="none" stroke="#1b1915" strokeWidth="1.6" vectorEffect="non-scaling-stroke"
             />
             {chart.fcLine && (
@@ -167,7 +166,7 @@ function InstrumentCard() {
         to="/forecast"
         className="group flex items-center justify-between border-t border-border bg-bg-alt px-6 py-3 text-[13.5px] font-semibold text-accent transition-colors hover:bg-accent/[0.06]"
       >
-        Open full forecast &amp; model reasoning
+        Open full forecast &amp; market context
         <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />
       </Link>
     </div>

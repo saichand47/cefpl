@@ -134,6 +134,19 @@ body {
   animation: draw-on 1.2s var(--ease-instrument) forwards;
 }
 
+/* Chart sweep-in: a clip rect that grows left to right. For stretched charts
+   (preserveAspectRatio="none" with a non-scaling stroke), where the dash sweep above
+   stops partway along the line. */
+@keyframes sweep-in {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.sweep-in {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: sweep-in 1.2s var(--ease-instrument) both;
+}
+
 /* Flash-on-update tint (green up / red down) */
 @keyframes flash-up {
   0% { background-color: rgba(4, 120, 87, 0.16); }
@@ -165,6 +178,7 @@ body {
   html { scroll-behavior: auto; }
   .ticker-track { animation: none; }
   .draw-on { animation: none; stroke-dashoffset: 0; }
+  .sweep-in { animation: none; }
   .flash-up, .flash-down { animation: none; }
   .confidence-band { animation: none; }
   .shimmer { animation: none; }

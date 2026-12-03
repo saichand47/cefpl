@@ -86,6 +86,8 @@ function Kpi({ label, value, suffix, delta, spark, animate, caution }) {
 }
 
 /* ── Institutional chart: history + forecast + confidence band ──── */
+const dayNumber = (iso) => Date.parse(`${String(iso).slice(0, 10)}T00:00:00Z`) / 864e5;   // 'YYYY-MM-DD' -> days
+
 function ForecastChart({ history, full, range }) {
   const [hover, setHover] = useState(null);
   const W = 920, H = 320, PAD = { l: 46, r: 14, t: 14, b: 24 };
@@ -108,7 +110,11 @@ function ForecastChart({ history, full, range }) {
   const all = [...series.hist, ...series.fc];
   const ys = all.flatMap((p) => [p.price, p.lo, p.hi]).filter((v) => v != null);
   const yMin = Math.min(...ys) - 8, yMax = Math.max(...ys) + 8;
-  const x = (i) => PAD.l + (i / (all.length - 1)) * (W - PAD.l - PAD.r);
+  // x follows the calendar, so the 1-, 7- and 14-day forecasts sit 1, 7 and 14 days right of
+  // today (spacing them one step apart, like daily rates, made the outlook look far steeper)
+  const t = all.map((p) => dayNumber(p.date));
+  const tSpan = (t[t.length - 1] - t[0]) || 1;
+  const x = (i) => PAD.l + ((t[i] - t[0]) / tSpan) * (W - PAD.l - PAD.r);
   const y = (v) => PAD.t + (1 - (v - yMin) / (yMax - yMin)) * (H - PAD.t - PAD.b);
 
   const histPath = series.hist.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.price)}`).join('');
@@ -122,8 +128,10 @@ function ForecastChart({ history, full, range }) {
   const onMove = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const px = ((e.clientX - rect.left) / rect.width) * W;
-    const i = Math.round(((px - PAD.l) / (W - PAD.l - PAD.r)) * (all.length - 1));
-    if (i >= 0 && i < all.length) setHover(i);
+    const at = t[0] + ((px - PAD.l) / (W - PAD.l - PAD.r)) * tSpan;   // the day under the pointer
+    let near = 0;
+    for (let i = 1; i < t.length; i++) if (Math.abs(t[i] - at) < Math.abs(t[near] - at)) near = i;
+    setHover(near);
   };
 
   return (

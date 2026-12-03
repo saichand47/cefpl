@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { supabase } from '../../supabaseClient';
+import { EGGSIGHT_API_BASE } from '../../lib/eggsightApi';
 
-const API_BASE = import.meta.env.VITE_EGGSIGHT_API_URL || 'http://localhost:8000';
+// POST /analyst goes straight to the API, never through the read-only CDN relay.
+const API_BASE = EGGSIGHT_API_BASE;
 
 const STARTERS = [
   { title: 'Morning briefing', sub: 'What changed overnight?', q: 'Morning briefing — what changed overnight?' },
@@ -64,7 +66,8 @@ export default function MarketAnalyst() {
           </div>
         </div>
         <p className="mt-2 px-1 text-[11px] leading-relaxed text-text-muted">
-          Grounded in live NECC data, the model's forecasts, and 17 years of price history. Verify before trading decisions.
+          Grounded in today&apos;s NECC rates for every zone, Hyderabad&apos;s last 60 days and the same weeks last year,
+          and the latest EggSight forecast. Verify before trading decisions.
         </p>
       </aside>
 

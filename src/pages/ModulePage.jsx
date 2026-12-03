@@ -42,18 +42,34 @@ export default function ModulePage() {
                 <span className="micro-label text-[11px] text-[var(--color-text-muted)]">{mod.tag}</span>
                 <span className="text-xs text-[var(--color-border)]">·</span>
                 <span className="micro-label text-[11px] text-[var(--color-text-muted)]">Module {mod.num}</span>
+                {!mod.live && (
+                  <span className="micro-label rounded-chip bg-neutral-100 px-1.5 py-0.5 text-[10px] text-[var(--color-text-muted)]">Coming soon</span>
+                )}
               </div>
               <h1 className="font-bold text-4xl text-display">{mod.title}</h1>
+              {/* Modules not built yet are not linked from the home page, but their URLs still open:
+                  say plainly that the page describes a plan, not something that works today. */}
+              {!mod.live && (
+                <p className="rounded-card border border-amber-200 bg-amber-50 px-4 py-3 text-[14px] leading-relaxed text-amber-800">
+                  Not available yet. This page describes what the module is planned to do.
+                </p>
+              )}
               <p className="font-semibold text-2xl text-[var(--color-text-main)] leading-snug">{mod.headline}</p>
               <p className="text-[var(--color-text-muted)] leading-relaxed text-[17px] text-body">{mod.detail}</p>
             </div>
             <div className="space-y-4 lg:pt-16 bg-[var(--color-bg-alt)] p-6 md:p-8 rounded-feature border border-[var(--color-border)]">
-              <p className="micro-label text-[11px] text-[var(--color-text-main)] mb-6">Key Capabilities</p>
+              <p className="micro-label text-[11px] text-[var(--color-text-main)] mb-6">{mod.live ? 'Key Capabilities' : 'Planned capabilities'}</p>
               {mod.bullets.map((b, j) => (
                 <div key={j} className="flex items-start gap-4">
-                  <div className="w-6 h-6 rounded-full bg-[var(--color-accent)] flex-shrink-0 flex items-center justify-center mt-0.5 shadow-sm">
-                    <svg width="12" height="12" viewBox="0 0 10 10" fill="none"><path d="M2 5L4 7L8 3" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                  </div>
+                  {mod.live ? (
+                    <div className="w-6 h-6 rounded-full bg-[var(--color-accent)] flex-shrink-0 flex items-center justify-center mt-0.5 shadow-sm">
+                      <svg width="12" height="12" viewBox="0 0 10 10" fill="none"><path d="M2 5L4 7L8 3" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                    </div>
+                  ) : (
+                    <div className="w-6 h-6 flex-shrink-0 flex items-center justify-center mt-0.5">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-text-muted)]" />
+                    </div>
+                  )}
                   <p className="text-[16px] text-[var(--color-text-secondary)] leading-relaxed text-body font-medium">{b}</p>
                 </div>
               ))}

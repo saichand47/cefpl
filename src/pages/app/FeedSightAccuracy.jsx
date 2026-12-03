@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../supabaseClient';
+import { fetchAllRows } from '../../lib/fetchAllRows';
 
 /* FeedSight — accuracy scoreboard. Internal CEFPL portal page.
    Reads Supabase accuracy views built from public.feedsight_outcomes (the weekly
@@ -26,7 +27,9 @@ export default function FeedSightAccuracy() {
       supabase.from('feedsight_accuracy_rolling').select('*'),
       supabase.from('feedsight_accuracy_by_crop').select('*'),
       supabase.from('feedsight_accuracy_by_state').select('*'),
-      supabase.from('feedsight_accuracy_by_market').select('*'),
+      // 1,800+ rows, more than one request returns: read the markets shown (n >= 4) in pages
+      fetchAllRows(() => supabase.from('feedsight_accuracy_by_market').select('*').gte('n', 4)
+        .order('crop').order('horizon').order('state').order('district').order('market')),
     ]).then(([r, c, s, m]) => {
       if (!active) return;
       const e = r.error || c.error || s.error || m.error;
@@ -43,7 +46,7 @@ export default function FeedSightAccuracy() {
 
   const stateRows = useMemo(() => (byState || [])
     .filter((x) => (!crop || x.crop === crop) && x.horizon === hz)
-    .sort((a, b) => (better(a.model_mae, a.naive_mae) ?? -99) - (better(b.model_mae, b.naive_mae) ?? -99) > 0 ? -1 : 1),
+    .sort((a, b) => (better(b.model_mae, b.naive_mae) ?? -99) - (better(a.model_mae, a.naive_mae) ?? -99)),
     [byState, crop, hz]);
   const marketRows = useMemo(() => (byMarket || [])
     .filter((x) => (!crop || x.crop === crop) && x.horizon === hz && x.n >= 4)
@@ -83,7 +86,7 @@ export default function FeedSightAccuracy() {
           <>
             {['next_week', 'next_4w'].map((h) => {
               const row = r12.find((x) => x.horizon === h);
-              if (!row) return kpi(HZ[h], '--');
+              if (!row) return <React.Fragment key={h}>{kpi(HZ[h], '--')}</React.Fragment>;
               return (
                 <React.Fragment key={h}>
                   {kpi(`${HZ[h]} — model MAE`, `₹${fmt(row.model_mae)}`, `naive ₹${fmt(row.naive_mae)}`)}
@@ -110,7 +113,7 @@ export default function FeedSightAccuracy() {
             <th className="px-3 py-1.5 text-right">n</th>
           </tr></thead>
           <tbody>
-            {(rolling || []).sort((a, b) => (a.window + a.horizon).localeCompare(b.window + b.horizon)).map((x, i) => (
+            {[...(rolling || [])].sort((a, b) => (a.window + a.horizon).localeCompare(b.window + b.horizon)).map((x, i) => (
               <tr key={i} className="border-b border-line/60 last:border-0">
                 <td className="px-3 py-1.5">{x.window}</td><td className="px-3 py-1.5">{HZ[x.horizon]}</td>
                 <td className="px-3 py-1.5 num text-right">₹{fmt(x.model_mae)}</td>
