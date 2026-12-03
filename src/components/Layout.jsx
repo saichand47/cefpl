@@ -336,7 +336,7 @@ export default function Layout({
             <p className="micro-label mb-3 text-[11px] text-white/45">Data</p>
             <ul className="space-y-2 text-[14px] font-medium text-white/65">
               <li>NECC rates for every zone</li>
-              <li>Feed spot prices · Solapur mandi</li>
+              <li>Maize and soymeal market prices</li>
               <li>Festival and fasting calendar</li>
             </ul>
           </div>
