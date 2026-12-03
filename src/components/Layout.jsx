@@ -337,7 +337,7 @@ export default function Layout({
             <ul className="space-y-2 text-[14px] font-medium text-white/65">
               <li>NECC rates for every zone</li>
               <li>Feed spot prices · Solapur mandi</li>
-              <li>Weather · Open-Meteo</li>
+              <li>Festival and fasting calendar</li>
             </ul>
           </div>
           <div>
