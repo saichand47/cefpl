@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import Layout from './components/Layout';
 import LandingPage from './pages/LandingPage';
 import ModulePage from './pages/ModulePage';
 import ForecastPage from './pages/ForecastPage';
+import NotFound from './pages/NotFound';
 import AppShell from './pages/app/AppShell';
 import MarketDashboard from './pages/app/MarketDashboard';
 import RawMaterials from './pages/app/RawMaterials';
@@ -56,6 +57,7 @@ export default function App() {
           <Route index element={<LandingPage />} />
           <Route path="forecast" element={<ForecastPage />} />
           <Route path="module/:id" element={<ModulePage />} />
+          <Route path="*" element={<NotFound />} />
         </Route>
         <Route
           path="/app"
@@ -66,6 +68,7 @@ export default function App() {
           <Route path="feedsight/accuracy" element={<FeedSightAccuracy />} />
           <Route path="raw-materials" element={<RawMaterials />} />
           <Route path="analyst" element={<MarketAnalyst />} />
+          <Route path="*" element={<Navigate to="/app" replace />} />
         </Route>
       </Routes>
     </Router>

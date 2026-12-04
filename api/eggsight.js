@@ -56,7 +56,10 @@ export default async function handler(req, res) {
   const url = `${UPSTREAM}/${encodedPath}${qs.size ? `?${qs}` : ''}`;
 
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(55000) });
+    // Render's wake-up usually takes 40-50 s but sometimes more than 55 s, which timed out 10
+    // requests in the week to 4 Dec 2026 (a visitor with no cached copy then saw "unavailable").
+    // 85 s, within the function's 90 s (vercel.json), lets a slow wake-up still answer.
+    const r = await fetch(url, { signal: AbortSignal.timeout(85000) });
     const body = await r.text();
     res.setHeader('Content-Type', r.headers.get('content-type') || 'application/json');
     if (r.ok) {
