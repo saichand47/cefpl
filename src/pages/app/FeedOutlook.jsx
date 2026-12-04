@@ -14,6 +14,12 @@ import { supabase } from '../../supabaseClient';
                 shown before a decision.
    - failed     every model registered for the target failed.
    - withdrawn  published, then worse than "no change" at a later weekly scoring.
+   Inside a published row, payload.markets holds each mandi's call (FeedSight
+   scripts/publication_gate.py, registered 2026-12-04 before any verdict): a mandi shows its own
+   forecast only if, over the target's last 12 scored weeks, it came closer than "price stays the
+   same"; otherwise "no call" and why. CEFPL's focus mandis come first. The region and state
+   summary is the protocol's. Soymeal is a single series, so its region carries the call itself
+   (region.call false: no forecast in the payload).
    Prices are per quintal (maize, soybean) and per tonne (soymeal), as in BuyingWatch. Rising
    prices are red, since CEFPL is buying. */
 
@@ -41,6 +47,44 @@ const tone = (p) => (p > 0.05 ? 'text-negative' : p < -0.05 ? 'text-positive-str
 const below = (ratio) => (ratio == null ? null : ((1 - ratio) * 100).toFixed(1));
 const ageDays = (d) => Math.floor((Date.now() - new Date(`${d}T00:00:00`).getTime()) / 86400000);
 const isShown = (r) => r.status === 'published' && !!r.payload;
+
+// Mandi names: the focus label (Kurduwadi) and the series' own spelling (Kurdwadi) are the same
+// mandi when they are at most one letter apart once "APMC" and punctuation are dropped.
+const nameKey = (s) => String(s || '').toLowerCase().replace(/\bapmc\b/g, '').replace(/[^a-z0-9]/g, '');
+function sameName(a, b) {
+  const x = nameKey(a), y = nameKey(b);
+  if (x === y) return true;
+  if (Math.abs(x.length - y.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < x.length && j < y.length) {
+    if (x[i] === y[j]) { i += 1; j += 1; continue; }
+    edits += 1;
+    if (edits > 1) return false;
+    if (x.length > y.length) i += 1;
+    else if (y.length > x.length) j += 1;
+    else { i += 1; j += 1; }
+  }
+  return edits + (x.length - i) + (y.length - j) <= 1;
+}
+
+// The gate's reasons (fixed wording, registered with its code) in the portal's words.
+function reasonText(reason) {
+  const r = reason || '';
+  let m = /^(\d+) scored forecasts in the last (\d+) weeks; needs (\d+)/.exec(r);
+  if (m) return `${m[1]} of the last ${m[2]} weeks scored; needs ${m[3]}`;
+  m = /^not closer than .* over the last (\d+) weeks/.exec(r);
+  if (m) return `not closer than “no change” over the last ${m[1]} weeks`;
+  if (r.startsWith('no forecast this week')) return 'no price reported this week';
+  if (r.startsWith('not among this test')) return 'not covered by this model';
+  if (r.startsWith('per-market gate')) return 'the mandi-level check is unavailable this week';
+  return r;
+}
+
+const vsNoChange = (ratio) => {
+  if (ratio == null) return '--';
+  const d = Math.round(Math.abs(1 - ratio) * 100);
+  return ratio < 1 ? `${d}% better` : ratio > 1 ? `${d}% worse` : 'same';
+};
 
 function useFeedOutlook() {
   const [rows, setRows] = useState(null);   // null while loading; [] if empty or unavailable
@@ -98,9 +142,114 @@ function record(row) {
   return parts.join(' ');
 }
 
+function MarketRow({ e, focus }) {
+  const sub = [];
+  if (focus && e.key && !sameName(e.market, e.label)) sub.push(e.market);   // Vikarabad district: Tandur
+  if (!focus) sub.push(e.state);
+  if (!e.call) sub.push(reasonText(e.reason));
+  return (
+    <tr className="border-t border-line align-top">
+      <td className="py-1.5 pr-2">
+        <span className="font-semibold text-text-main">{focus ? e.label : e.market}</span>
+        {sub.length > 0 && <span className="block text-[11px] leading-snug text-text-muted">{sub.join(' · ')}</span>}
+      </td>
+      <td className="whitespace-nowrap px-1.5 py-1.5 text-right text-text-main @md:px-2">{e.now == null ? '--' : `₹${fmt(e.now)}`}</td>
+      <td className="whitespace-nowrap px-1.5 py-1.5 text-right @md:px-2">
+        {e.call ? <span className="text-text-main">₹{fmt(e.forecast)}</span> : <span className="text-text-muted">no call</span>}
+      </td>
+      <td className={`whitespace-nowrap py-1.5 pl-1.5 text-right font-semibold @md:pl-2 ${tone(e.change_pct)}`}>
+        {e.call ? signed(e.change_pct) : ''}
+      </td>
+      <td className="hidden whitespace-nowrap py-1.5 pl-3 text-right text-[11.5px] text-text-muted @md:table-cell">{vsNoChange(e.ratio)}</td>
+      <td className="hidden whitespace-nowrap py-1.5 pl-3 text-right text-[11.5px] text-text-muted @lg:table-cell">
+        {e.dir_acc_pct == null ? '--' : `${Math.round(e.dir_acc_pct)}%`}
+      </td>
+    </tr>
+  );
+}
+
+function MarketTable({ rows, focus = false }) {
+  const groups = new Set(rows.map((e) => e.focus_group)).size > 1;
+  return (
+    <table className="num mt-2 w-full text-[12.5px]">
+      <thead>
+        <tr className="text-[10.5px] text-text-muted">
+          <th className="pb-1 pr-2 text-left font-medium">Mandi</th>
+          <th className="px-1.5 pb-1 text-right font-medium @md:px-2">Now</th>
+          <th className="px-1.5 pb-1 text-right font-medium @md:px-2">Forecast</th>
+          <th className="pb-1 pl-1.5 text-right font-medium @md:pl-2">Change</th>
+          <th className="hidden pb-1 pl-3 text-right font-medium @md:table-cell"
+            title="Average error over these weeks, against assuming the price stays the same">vs no change</th>
+          <th className="hidden pb-1 pl-3 text-right font-medium @lg:table-cell"
+            title="Share of weeks it called the direction right: up, down, or flat">Direction</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((e, i) => (
+          <React.Fragment key={`${e.key || e.label}-${i}`}>
+            {focus && groups && e.focus_group !== rows[i - 1]?.focus_group && (
+              <tr><td colSpan={6} className="micro-label pb-0.5 pt-2.5 text-[10px] text-text-muted">{e.focus_group}</td></tr>
+            )}
+            <MarketRow e={e} focus={focus} />
+          </React.Fragment>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// Which mandis show their own forecast. Only in a published card; a single series (soymeal) has
+// its call in the headline instead.
+function MarketCalls({ payload: p }) {
+  const mc = p.markets;
+  if (!mc || !p.by_state?.length) return null;
+  if (mc.status !== 'applied' || !Array.isArray(mc.markets)) {
+    return (
+      <p className="mt-3 border-t border-line pt-3 text-[11.5px] text-text-muted">
+        The mandi-level check is unavailable this week, so no single mandi shows a forecast.
+      </p>
+    );
+  }
+  const focus = mc.markets.filter((e) => e.focus);
+  const otherCalls = mc.markets.filter((e) => !e.focus && e.call);
+  const noCall = mc.markets.length - focus.length - otherCalls.length;
+  const notes = [...new Map(focus.filter((e) => e.note).map((e) => [e.label, e.note])).entries()];
+  return (
+    <div className="mt-4 border-t border-line pt-3">
+      <p className="micro-label text-[10px] text-text-muted">By mandi · last {mc.window_weeks} scored weeks</p>
+      <p className="mt-1 max-w-3xl text-[11.5px] leading-relaxed text-text-muted">
+        A mandi shows its own forecast only if, over these weeks, it came closer to the actual price than assuming the
+        price stays the same; otherwise no call.
+        {mc.dir_acc_pct != null && (
+          <> Direction (up, down, or flat within ±{mc.flat_band_pct}%) was right {Math.round(mc.dir_acc_pct)}% of the
+            time, against {Math.round(mc.naive_dir_acc_pct)}% for &ldquo;no change&rdquo;.</>
+        )}
+      </p>
+      {focus.length > 0 && <MarketTable rows={focus} focus />}
+      {notes.length > 0 && (
+        <p className="mt-1.5 text-[11px] leading-relaxed text-text-muted">
+          {notes.map(([label, note]) => `${label}: ${note}.`).join(' ')}
+        </p>
+      )}
+      {otherCalls.length > 0 && (
+        <details className="mt-2.5">
+          <summary className="cursor-pointer text-[12px] font-semibold text-text-secondary">
+            Other mandis with a forecast ({otherCalls.length})
+          </summary>
+          <MarketTable rows={otherCalls} />
+        </details>
+      )}
+      {noCall > 0 && (
+        <p className="mt-1.5 text-[11px] text-text-muted">No call for {noCall.toLocaleString('en-IN')} other mandis.</p>
+      )}
+    </div>
+  );
+}
+
 function OutlookCard({ row }) {
   const p = row.payload, g = p.region;
   const stale = ageDays(row.origin_week) > STALE_DAYS;
+  const noCall = g.call === false;          // a single series without a call (soymeal): no forecast
   return (
     <div className="@container rounded-panel border border-line bg-white px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -109,12 +258,21 @@ function OutlookCard({ row }) {
       </div>
       <p className="micro-label mt-2 text-[10px] text-text-muted">{g.label} · ₹ {UNIT[p.unit] || ''}</p>
       <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <p className="num text-[22px] font-semibold text-text-main">₹{fmt(g.now)} → ₹{fmt(g.forecast)}</p>
-        <p className={`num text-[13px] font-semibold ${tone(g.change_pct)}`}>{signed(g.change_pct)}</p>
+        {noCall ? (
+          <>
+            <p className="num text-[22px] font-semibold text-text-main">₹{fmt(g.now)}</p>
+            <p className="text-[13px] font-semibold text-text-muted">no call this week</p>
+          </>
+        ) : (
+          <>
+            <p className="num text-[22px] font-semibold text-text-main">₹{fmt(g.now)} → ₹{fmt(g.forecast)}</p>
+            <p className={`num text-[13px] font-semibold ${tone(g.change_pct)}`}>{signed(g.change_pct)}</p>
+          </>
+        )}
       </div>
       <p className="num text-[11.5px] text-text-muted">
-        week of {day(row.origin_week)} → {when(row)}
-        {g.lo_pct != null && (
+        {noCall ? <>week of {day(row.origin_week)}: {reasonText(g.reason)}</> : <>week of {day(row.origin_week)} → {when(row)}</>}
+        {!noCall && g.lo_pct != null && (
           // across markets: the median market's range; soymeal is a single series
           <> · {p.by_state?.length ? 'a typical market’s ' : ''}80% range: {signed(g.lo_pct)} to {signed(g.hi_pct)}</>
         )}
@@ -150,6 +308,7 @@ function OutlookCard({ row }) {
           </tbody>
         </table>
       )}
+      <MarketCalls payload={p} />
       <p className="mt-2.5 text-[11.5px] leading-relaxed text-text-muted">{record(row)}</p>
       {stale && (
         <p className="mt-1.5 text-[11.5px] font-semibold text-negative">
