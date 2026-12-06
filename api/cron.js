@@ -21,7 +21,8 @@
 // Security: starting jobs needs CRON_SECRET (Vercel sends `Authorization: Bearer <CRON_SECRET>`
 // with every cron call) and GITHUB_DISPATCH_TOKEN (fine-grained token, Actions: read and write,
 // on saichand47/FeedSight and saichand47/EggSight only). Without them, or for any other caller,
-// it only does the keep-alive. Secrets are never logged or returned.
+// it only does the keep-alive. Secrets are never logged or returned. The token's expiry date
+// (from GitHub's response header) is logged, as an error from 14 days before it (review 2026-12-06).
 import { timingSafeEqual } from 'node:crypto';
 
 const SLOTS = {
@@ -73,10 +74,19 @@ async function dispatch(repo, workflow, token) {
       body: JSON.stringify({ ref: 'main' }),
       signal: AbortSignal.timeout(20000),
     });
-    return { repo, workflow, status: r.status };          // 204 = started
+    // GitHub names the token's expiry date in this header (absent if the token never expires).
+    const tokenExpires = r.headers.get('github-authentication-token-expiration');
+    return { repo, workflow, status: r.status, ...(tokenExpires ? { tokenExpires } : {}) };  // 204 = started
   } catch (err) {
     return { repo, workflow, status: 0, error: err?.name || 'Error' };
   }
+}
+
+// Whole days until a date such as "2026-12-31 05:30:00 UTC"; null if it cannot be read.
+function daysUntil(stamp) {
+  let t = Date.parse(stamp);
+  if (!Number.isFinite(t)) t = Date.parse(String(stamp).replace(/ UTC$/, 'Z').replace(' ', 'T'));
+  return Number.isFinite(t) ? Math.floor((t - Date.now()) / 86400000) : null;
 }
 
 export default async function handler(req, res) {
@@ -94,6 +104,18 @@ export default async function handler(req, res) {
   if (!JOBS[slot]) return res.status(400).json({ keepalive: ka, error: 'unknown slot' });
   const results = await Promise.all(JOBS[slot].map(([repo, wf]) => dispatch(repo, wf, token)));
   const ok = ka.ok && results.every((x) => x.status === 204);
-  console.log(`[cron] ${slot}: keepalive ${ka.ok ? 'ok' : 'FAILED'}; ${results.map((x) => `${x.repo}/${x.workflow} ${x.status}`).join(', ')}`);
+  const expires = results.find((x) => x.tokenExpires)?.tokenExpires;
+  const line = `[cron] ${slot}: keepalive ${ka.ok ? 'ok' : 'FAILED'}; ${results.map((x) => `${x.repo}/${x.workflow} ${x.status}`).join(', ')}${expires ? `; dispatch token expires ${expires}` : ''}`;
+  // Failures are logged as errors: Vercel keeps those for days, ordinary logs for an hour
+  // (Hobby), so a failed start would otherwise leave no trace by the time anyone looks.
+  if (ok) console.log(line);
+  else console.error(line);
+  if (results.some((x) => x.status === 401)) {
+    console.error('[cron] GitHub refused GITHUB_DISPATCH_TOKEN (401): it has expired or been revoked. Make a new one and set it in Vercel; until then the jobs run on GitHub\'s late schedules.');
+  }
+  const left = expires ? daysUntil(expires) : null;
+  if (left !== null && left <= 14) {
+    console.error(`[cron] GITHUB_DISPATCH_TOKEN expires in ${left} day(s) (${expires}). Regenerate it on GitHub and update it in Vercel before then.`);
+  }
   return res.status(ok ? 200 : 502).json({ slot, keepalive: ka, dispatched: results });
 }
